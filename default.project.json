@@ -1,0 +1,64 @@
+{
+  "name": "Co-Op Sky Greenhouse",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Config": {
+        "$path": "src/ReplicatedStorage/Config"
+      },
+      "Modules": {
+        "$path": "src/ReplicatedStorage/Modules"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "RemoteManager": {
+        "$className": "ModuleScript",
+        "$path": "src/ServerScriptService/RemoteManager.luau"
+      },
+      "DataManager": {
+        "$className": "ModuleScript",
+        "$path": "src/ServerScriptService/DataManager.luau"
+      },
+      "TeamSessionManager": {
+        "$className": "ModuleScript",
+        "$path": "src/ServerScriptService/TeamSessionManager.luau"
+      },
+      "WeatherManager": {
+        "$className": "ModuleScript",
+        "$path": "src/ServerScriptService/WeatherManager.luau"
+      },
+      "FarmManager": {
+        "$className": "Script",
+        "$path": "src/ServerScriptService/FarmManager.luau"
+      },
+      "SeedShopManager": {
+        "$className": "Script",
+        "$path": "src/ServerScriptService/SeedShopManager.luau"
+      },
+      "DeliveryCartManager": {
+        "$className": "Script",
+        "$path": "src/ServerScriptService/DeliveryCartManager.luau"
+      },
+      "MonetizationManager": {
+        "$className": "Script",
+        "$path": "src/ServerScriptService/MonetizationManager.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "Folder",
+        "FarmVisuals": {
+          "$className": "LocalScript",
+          "$path": "src/StarterPlayer/StarterPlayerScripts/FarmVisuals.client.luau"
+        },
+        "MainHUD": {
+          "$className": "LocalScript",
+          "$path": "src/StarterPlayer/StarterPlayerScripts/MainHUD.client.luau"
+        }
+      }
+    }
+  }
+}
