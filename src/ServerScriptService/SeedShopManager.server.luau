@@ -114,7 +114,5 @@ function SeedShopManager.Init()
 	end)
 end
 
--- Bootstrap: this is a Script, so it runs immediately on server start.
 SeedShopManager.Init()
-
 return SeedShopManager
