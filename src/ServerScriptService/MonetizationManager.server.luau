@@ -174,4 +174,7 @@ function MonetizationManager.Init()
 	end
 end
 
+-- Bootstrap: this is a Script, so it runs immediately on server start.
+MonetizationManager.Init()
+
 return MonetizationManager

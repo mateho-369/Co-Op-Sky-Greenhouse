@@ -453,4 +453,8 @@ function FarmManager.Init()
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
+-- Bootstrap: this is a Script, so it runs immediately on server start.
+-- Init() wires up the island, plots, remotes and heartbeat loop.
+FarmManager.Init()
+
 return FarmManager

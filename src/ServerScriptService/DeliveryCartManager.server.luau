@@ -457,4 +457,7 @@ function DeliveryCartManager.Init()
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
+-- Bootstrap: this is a Script, so it runs immediately on server start.
+DeliveryCartManager.Init()
+
 return DeliveryCartManager
