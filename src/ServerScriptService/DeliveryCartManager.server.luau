@@ -457,5 +457,8 @@ function DeliveryCartManager.Init()
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
-DeliveryCartManager.Init()
+local ok, e = pcall(DeliveryCartManager.Init)
+if not ok then
+	warn("[CoOp] DeliveryCartManager.Init threw: " .. tostring(e))
+end
 return DeliveryCartManager

@@ -406,11 +406,21 @@ function FarmManager.Init()
 	initialized = true
 	RemoteManager.Init()
 	DataManager.Init()
-	TeamSessionManager.Init()
-	WeatherManager.Init()
 
+	-- Build the world FIRST so it always appears, even if a later system errors.
 	ensureIsland()
 	ensurePlots()
+	print("[CoOp] FarmManager: island + " .. tostring(FarmManager.GetMaxPlotCount()) .. " plot(s) created")
+
+	-- Later systems are non-fatal: if one errors, the island/plots still exist.
+	local function safe(name: string, fn: () -> ())
+		local ok, e = pcall(fn)
+		if not ok then
+			warn("[CoOp] " .. name .. " failed: " .. tostring(e))
+		end
+	end
+	safe("TeamSessionManager", TeamSessionManager.Init)
+	safe("WeatherManager", WeatherManager.Init)
 
 	bindEvent("PlantSeed", onPlantSeed)
 	bindEvent("WaterPlant", onWaterPlant)
@@ -451,7 +461,11 @@ function FarmManager.Init()
 	end)
 
 	RunService.Heartbeat:Connect(onHeartbeat)
+	print("[CoOp] FarmManager: boot complete")
 end
 
-FarmManager.Init()
+local ok, e = pcall(FarmManager.Init)
+if not ok then
+	warn("[CoOp] FarmManager.Init threw: " .. tostring(e))
+end
 return FarmManager
