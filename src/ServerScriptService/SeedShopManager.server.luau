@@ -114,5 +114,8 @@ function SeedShopManager.Init()
 	end)
 end
 
-SeedShopManager.Init()
+local ok, e = pcall(SeedShopManager.Init)
+if not ok then
+	warn("[CoOp] SeedShopManager.Init threw: " .. tostring(e))
+end
 return SeedShopManager

@@ -174,5 +174,8 @@ function MonetizationManager.Init()
 	end
 end
 
-MonetizationManager.Init()
+local ok, e = pcall(MonetizationManager.Init)
+if not ok then
+	warn("[CoOp] MonetizationManager.Init threw: " .. tostring(e))
+end
 return MonetizationManager
