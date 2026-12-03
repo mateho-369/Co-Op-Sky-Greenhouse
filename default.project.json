@@ -14,36 +14,28 @@
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "RemoteManager": {
-        "$className": "ModuleScript",
         "$path": "src/ServerScriptService/RemoteManager.luau"
       },
       "DataManager": {
-        "$className": "ModuleScript",
         "$path": "src/ServerScriptService/DataManager.luau"
       },
       "TeamSessionManager": {
-        "$className": "ModuleScript",
         "$path": "src/ServerScriptService/TeamSessionManager.luau"
       },
       "WeatherManager": {
-        "$className": "ModuleScript",
         "$path": "src/ServerScriptService/WeatherManager.luau"
       },
       "FarmManager": {
-        "$className": "Script",
-        "$path": "src/ServerScriptService/FarmManager.luau"
+        "$path": "src/ServerScriptService/FarmManager.server.luau"
       },
       "SeedShopManager": {
-        "$className": "Script",
-        "$path": "src/ServerScriptService/SeedShopManager.luau"
+        "$path": "src/ServerScriptService/SeedShopManager.server.luau"
       },
       "DeliveryCartManager": {
-        "$className": "Script",
-        "$path": "src/ServerScriptService/DeliveryCartManager.luau"
+        "$path": "src/ServerScriptService/DeliveryCartManager.server.luau"
       },
       "MonetizationManager": {
-        "$className": "Script",
-        "$path": "src/ServerScriptService/MonetizationManager.luau"
+        "$path": "src/ServerScriptService/MonetizationManager.server.luau"
       }
     },
     "StarterPlayer": {
@@ -51,11 +43,9 @@
       "StarterPlayerScripts": {
         "$className": "Folder",
         "FarmVisuals": {
-          "$className": "LocalScript",
           "$path": "src/StarterPlayer/StarterPlayerScripts/FarmVisuals.client.luau"
         },
         "MainHUD": {
-          "$className": "LocalScript",
           "$path": "src/StarterPlayer/StarterPlayerScripts/MainHUD.client.luau"
         }
       }
