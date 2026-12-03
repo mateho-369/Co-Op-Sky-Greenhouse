@@ -1,0 +1,12 @@
+{
+  "name": "co-op-sky-greenhouse",
+  "version": "1.0.0",
+  "description": "Co-Op Sky Greenhouse — a stress-free co-op farming tycoon for Roblox (Luau + Rojo).",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/check-luau.js"
+  },
+  "devDependencies": {
+    "luau-parser": "^1.0.0"
+  }
+}
