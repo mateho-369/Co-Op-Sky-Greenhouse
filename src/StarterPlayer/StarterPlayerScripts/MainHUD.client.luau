@@ -425,9 +425,12 @@ end
 
 local beam = Instance.new("Beam")
 beam.Name = "OnboardingBeam"
-beam.Color = Color3.fromRGB(255, 215, 0)
+-- Beam.Color is a ColorSequence, not a Color3.
+beam.Color = ColorSequence.new(Color3.fromRGB(255, 215, 0))
 beam.Thickness = 0.4
-beam.Style = Enum.BeamStyle.Soft
+-- A Beam must be a descendant of the Workspace (with both attachments also in
+-- the Workspace) or it will never render.
+beam.Parent = Workspace
 local torsoAttachment = Instance.new("Attachment")
 torsoAttachment.Name = "BeamAttachment"
 local targetAttachment = Instance.new("Attachment")

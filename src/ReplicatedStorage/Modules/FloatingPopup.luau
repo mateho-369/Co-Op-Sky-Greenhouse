@@ -17,11 +17,21 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 		return
 	end
 
+	-- Anchor the billboard to a temporary Attachment placed exactly at the
+	-- world position so it tracks that spot (not the player). StudsOffsetWorldSpace
+	-- is an offset from the Adornee, not an absolute position.
+	local adornee = Instance.new("Attachment")
+	adornee.CFrame = CFrame.new(worldPosition)
+	adornee.Parent = Workspace
+
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "FloatingPopup"
 	billboard.MaxDistance = 70
 	billboard.Size = UDim2.fromScale(scale, scale * 0.5)
-	billboard.StudsOffsetWorldSpace = worldPosition
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = adornee
+	billboard.StudsOffsetWorldSpace = Vector3.zero
+	billboard.Parent = Workspace
 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
@@ -37,12 +47,10 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 	label.BackgroundTransparency = 1
 	label.Parent = frame
 
-	billboard.Parent = character
-
 	local riseTween = TweenService:Create(
 		billboard,
 		TweenInfo.new(POPUP_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ StudsOffsetWorldSpace = worldPosition + Vector3.new(0, 3.5, 0) }
+		{ StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0) }
 	)
 	local fadeTween = TweenService:Create(
 		label,
@@ -54,6 +62,7 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 	task.delay(POPUP_DURATION + 0.1, function()
 		riseTween:Cancel()
 		fadeTween:Cancel()
+		adornee:Destroy()
 		billboard:Destroy()
 	end)
 end
