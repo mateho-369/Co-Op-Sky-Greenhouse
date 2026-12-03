@@ -36,9 +36,6 @@
       },
       "MonetizationManager": {
         "$path": "src/ServerScriptService/MonetizationManager.server.luau"
-      },
-      "Bootstrap": {
-        "$path": "src/ServerScriptService/Bootstrap.server.luau"
       }
     },
     "StarterPlayer": {

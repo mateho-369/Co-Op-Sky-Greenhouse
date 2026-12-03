@@ -457,4 +457,5 @@ function DeliveryCartManager.Init()
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
+DeliveryCartManager.Init()
 return DeliveryCartManager

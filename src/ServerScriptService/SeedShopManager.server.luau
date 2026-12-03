@@ -114,4 +114,5 @@ function SeedShopManager.Init()
 	end)
 end
 
+SeedShopManager.Init()
 return SeedShopManager

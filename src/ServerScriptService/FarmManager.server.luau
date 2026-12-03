@@ -453,4 +453,5 @@ function FarmManager.Init()
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 
+FarmManager.Init()
 return FarmManager

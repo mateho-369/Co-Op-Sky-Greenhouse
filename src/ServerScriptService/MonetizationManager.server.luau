@@ -174,4 +174,5 @@ function MonetizationManager.Init()
 	end
 end
 
+MonetizationManager.Init()
 return MonetizationManager
