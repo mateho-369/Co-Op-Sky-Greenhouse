@@ -32,10 +32,10 @@ src/
     │                                   Rebirths, ToolLevel, UnlockedSeeds, +60s autosave
     ├── TeamSessionManager.luau          Shared island session + Teamwork combo (x1.5→x3.0)
     ├── WeatherManager.luau              Sunny Boost / Bubble Rain / Starfall every 10 min
-    ├── FarmManager.luau                 Planting, watering, growth, harvest, tool upgrades
-    ├── SeedShopManager.luau             180s restock timer + one-tap seed purchases
-    ├── DeliveryCartManager.luau         Spring cart, crate loading, Cloud Market cashout
-    └── MonetizationManager.luau         Game Passes + Dev Products, dynamic pricing
+    ├── FarmManager.server.luau          Planting, watering, growth, harvest, tool upgrades
+    ├── SeedShopManager.server.luau      180s restock timer + one-tap seed purchases
+    ├── DeliveryCartManager.server.luau  Spring cart, crate loading, Cloud Market cashout
+    └── MonetizationManager.server.luau  Game Passes + Dev Products, dynamic pricing
 └── StarterPlayer/
     └── StarterPlayerScripts/
         ├── FarmVisuals.client.luau      TweenService growth, progress rings, SFX, popups
@@ -69,21 +69,27 @@ bridge, market) is created automatically by the server scripts on first run.
 
 ### Option A — Rojo (recommended)
 
-1. Install Rojo: `npm install -g @rojo-rbx/rojo` (or use the VS Code Rojo extension).
-2. Open `default.project.json` in Studio via Rojo sync (`rojo serve`), or sync
-   from the Rojo VS Code extension.
-3. Instance types are declared explicitly in the project file:
-   - `RemoteManager`, `DataManager`, `TeamSessionManager`, `WeatherManager` → **ModuleScript**
-   - `FarmManager`, `SeedShopManager`, `DeliveryCartManager`, `MonetizationManager` → **Script**
-   - `GameConfig`, `ClientRemotes`, `ClientAudio`, `FloatingPopup` → **ModuleScript**
-   - `FarmVisuals.client.luau`, `MainHUD.client.luau` → **LocalScript**
+1. Install Rojo: `npm install -g rojo` (or use the VS Code Rojo extension).
+2. Run `rojo serve` in the project root, then open the project in Studio via
+   the Rojo VS Code extension (or connect Studio to the running server).
+3. Rojo infers each instance's type from the **filename suffix**, so the
+   project file maps files without explicit `$className`:
+   - `*.server.luau` → **Script** (`FarmManager`, `SeedShopManager`,
+     `DeliveryCartManager`, `MonetizationManager`)
+   - `*.client.luau` → **LocalScript** (`FarmVisuals`, `MainHUD`)
+   - plain `*.luau` → **ModuleScript** (`GameConfig`, `RemoteManager`,
+     `DataManager`, `TeamSessionManager`, `WeatherManager`, `ClientRemotes`,
+     `ClientAudio`, `FloatingPopup`)
 
 ### Option B — Manual paste
 
 Create the folder tree in Studio and paste each file with the **instance type**
-from the table above. Script load order does not matter — every server module
-calls `RemoteManager.Init()` (idempotent) and uses `WaitForChild`, so the
-remotes are guaranteed to exist before any handler binds.
+from the table above. When pasting manually, the instance name in Studio is the
+file name **without** the `.server` / `.client` suffix (e.g. paste
+`FarmManager.server.luau` as a Script named `FarmManager`). Script load order
+does not matter — every server module calls `RemoteManager.Init()`
+(idempotent) and uses `WaitForChild`, so the remotes are guaranteed to exist
+before any handler binds.
 
 ## Configuration checklist
 
