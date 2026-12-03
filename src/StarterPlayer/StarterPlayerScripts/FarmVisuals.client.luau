@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local ClientRemotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientRemotes"))
@@ -30,6 +31,10 @@ local plotVisuals: {
 } = {}
 
 local connections: { RBXScriptConnection } = {}
+
+local seedInventory: { [string]: number } = {}
+local actionCooldown: { [string]: number } = {}
+local ACTION_COOLDOWN = 0.35
 
 local function plotPart(plotId: string): Part?
 	local folder = Workspace:FindFirstChild("GardenPlots")
@@ -85,7 +90,7 @@ local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	billboard.Name = "ProgressRing"
 	billboard.MaxDistance = 45
 	billboard.Size = UDim2.fromScale(0.05, 0.05)
-	billboard.StudsOffsetWorldSpace = plot.Position + Vector3.new(0, 6.5, 0)
+	billboard.StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0)
 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
@@ -152,10 +157,15 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		return
 	end
 
+	local targetScale = 0.35 + growth * 0.75
 	local cropModel = state.crop
 	if not cropModel then
 		cropModel = buildCropModel(cropName, mutation)
 		cropModel.Parent = plot
+		-- Parts are authored around the world origin, so move the whole model up
+		-- onto the plot surface; Model.Scale then grows the crop from the ground.
+		cropModel:PivotTo(CFrame.new(plot.Position + Vector3.new(0, plot.Size.Y / 2, 0)))
+		cropModel.Scale = Vector3.new(targetScale, targetScale, targetScale)
 		state.crop = cropModel
 	end
 
@@ -167,7 +177,6 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 		state.lastMutation = mutation
 	end
 
-	local targetScale = 0.35 + growth * 0.75
 	TweenService:Create(
 		cropModel,
 		TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -247,6 +256,107 @@ local function bindActionSound(remoteName: string, soundName: string, popupText:
 	table.insert(connections, connection)
 end
 
+local function pickSeed(): string?
+	for _, name in ipairs(GameConfig.CropList) do
+		if (seedInventory[name] or 0) > 0 then
+			return name
+		end
+	end
+	return nil
+end
+
+local function plotFromHit(instance: Instance?): Part?
+	local folder = Workspace:FindFirstChild("GardenPlots")
+	if not folder or not instance then
+		return nil
+	end
+	local candidate = instance
+	if candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
+		return candidate
+	end
+	candidate = instance.Parent
+	if candidate and candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
+		return candidate
+	end
+	return nil
+end
+
+local function onPlotClick(plot: Part)
+	local now = os.clock()
+	if (actionCooldown[plot.Name] or 0) > now then
+		return
+	end
+	actionCooldown[plot.Name] = now + ACTION_COOLDOWN
+
+	local crop = plot:GetAttribute("Crop")
+	local growth = plot:GetAttribute("Growth") or 0
+	local popupPos = plot.Position + Vector3.new(0, 4, 0)
+
+	if crop == nil then
+		local seed = pickSeed()
+		if not seed then
+			ClientAudio.Play("error")
+			FloatingPopup.SpawnText(popupPos, "Buy seeds!", Color3.fromRGB(255, 120, 120))
+			return
+		end
+		local remote = ClientRemotes.Get("PlantSeed")
+		if remote and remote:IsA("RemoteEvent") then
+			(remote :: RemoteEvent):FireServer(plot.Name, seed)
+		end
+		ClientAudio.Play("plant")
+		FloatingPopup.SpawnText(popupPos, "Planted!", Color3.fromRGB(150, 255, 150))
+	elseif growth < 1 then
+		local remote = ClientRemotes.Get("WaterPlant")
+		if remote and remote:IsA("RemoteEvent") then
+			(remote :: RemoteEvent):FireServer(plot.Name)
+		end
+		ClientAudio.Play("water")
+		FloatingPopup.SpawnText(popupPos, "Splash!", Color3.fromRGB(120, 180, 255))
+	else
+		local remote = ClientRemotes.Get("HarvestPlant")
+		if remote and remote:IsA("RemoteEvent") then
+			(remote :: RemoteEvent):FireServer(plot.Name)
+		end
+		ClientAudio.Play("harvest")
+		FloatingPopup.SpawnText(popupPos, "+Coins!", Color3.fromRGB(255, 215, 0))
+	end
+end
+
+local function onInputBegan(input: InputObject, processed: boolean)
+	if processed then
+		return
+	end
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local screenPos = if input.UserInputType == Enum.UserInputType.Touch then input.Position else UserInputService:GetMouseLocation()
+	local ray = camera:ScreenPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Blacklist
+	params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+	local result = Workspace:Raycast(ray.Origin, ray.Direction * 250, params)
+	if result then
+		local plot = plotFromHit(result.Instance)
+		if plot then
+			onPlotClick(plot)
+		end
+	end
+end
+
+local function onPlayerData(payload: any)
+	if type(payload) ~= "table" then
+		return
+	end
+	local data = payload.data
+	if type(data) == "table" and type(data.seedInventory) == "table" then
+		seedInventory = data.seedInventory
+	end
+end
+
 function FarmVisuals.Init()
 	local plotFolder = Workspace:FindFirstChild("GardenPlots")
 	if plotFolder then
@@ -285,9 +395,26 @@ function FarmVisuals.Init()
 		table.insert(connections, connection)
 	end
 
-	bindActionSound("PlantSeed", "plant", "Planted!", Color3.fromRGB(150, 255, 150))
-	bindActionSound("WaterPlant", "water", "Splash!", Color3.fromRGB(120, 180, 255))
-	bindActionSound("HarvestPlant", "harvest", "+Coins!", Color3.fromRGB(255, 215, 0))
+	-- Keep the local player's seed inventory current so click-to-plant can
+	-- choose which seed to drop into an empty plot.
+	local dataRemote = ClientRemotes.Get("PlayerDataUpdated")
+	if dataRemote and dataRemote:IsA("RemoteEvent") then
+		local connection = (dataRemote :: RemoteEvent).OnClientEvent:Connect(onPlayerData)
+		table.insert(connections, connection)
+	end
+
+	local getFn = ClientRemotes.Get("GetPlayerData")
+	if getFn and getFn:IsA("RemoteFunction") then
+		local ok, data = pcall(function()
+			return (getFn :: RemoteFunction):InvokeServer()
+		end)
+		if ok and type(data) == "table" and type(data.seedInventory) == "table" then
+			seedInventory = data.seedInventory
+		end
+	end
+
+	-- Click / tap a plot to plant, water, or harvest (action auto-chosen by plot state).
+	UserInputService.InputBegan:Connect(onInputBegan)
 end
 
 FarmVisuals.Init()
