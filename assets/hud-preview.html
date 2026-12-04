@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Co-Op Sky Greenhouse — HUD Preview</title>
+<style>
+  :root {
+    --cream: #fff8e1;
+    --wood: #785028;
+    --coin: #ffc828;
+    --gem: #78c8ff;
+    --rebirth: #c8a0ff;
+    --combo: #ff783c;
+    --cart: #78ff96;
+    --green: #82dca8;
+    --orange: #ffb45a;
+    --purple: #aa8cff;
+    --blue: #78b4ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; font-family: "Gotham", "Segoe UI", system-ui, sans-serif; }
+  body {
+    position: relative;
+    background: linear-gradient(180deg, #8fd3ff 0%, #bfe9ff 45%, #d9f5e6 100%);
+    overflow: hidden;
+  }
+
+  /* ---- sky / island scenery (decorative, mirrors in-game vibe) ---- */
+  .scene { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  .sun {
+    position: absolute; top: 8%; right: 12%;
+    width: 90px; height: 90px; border-radius: 50%;
+    background: radial-gradient(circle, #fff3a0 0%, #ffd86b 60%, #ffd86b00 72%);
+    box-shadow: 0 0 80px 30px #ffe08a88;
+  }
+  .cloud { position: absolute; background: rgba(255,255,255,.92); border-radius: 60px; }
+  .cloud.c1 { top: 14%; left: 8%; width: 120px; height: 38px; }
+  .cloud.c2 { top: 22%; left: 38%; width: 90px; height: 30px; }
+  .cloud.c3 { top: 30%; left: 64%; width: 70px; height: 26px; }
+  .island {
+    position: absolute; bottom: 18%; left: 50%; transform: translateX(-50%);
+    width: 78%; max-width: 560px; height: 150px;
+    background: radial-gradient(ellipse at center, #6fae5a 0%, #4f8f3e 70%, #3c7030 100%);
+    border-radius: 50% 50% 40% 40% / 60% 60% 40% 40%;
+    box-shadow: 0 24px 40px rgba(0,0,0,.25);
+  }
+  .plot-row { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; }
+  .plot {
+    width: 64px; height: 64px; border-radius: 14px;
+    background: #60964a; border: 3px solid #3c7030;
+    position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  }
+  .plot .crop-emoji { font-size: 30px; }
+  .plot .ring {
+    position: absolute; bottom: 4px; left: 8px; right: 8px; height: 6px;
+    background: rgba(0,0,0,.25); border-radius: 3px; overflow: hidden;
+  }
+  .plot .ring i { display: block; height: 100%; background: var(--coin); border-radius: 3px; }
+
+  /* ---- HUD shell (mirrors MainHUD.client.luau) ---- */
+  #hud { position: absolute; inset: 0; z-index: 10; }
+
+  /* top bar */
+  .top-bar {
+    position: absolute; top: 1.5%; left: 50%; transform: translateX(-50%);
+    width: 90%; max-width: 720px; height: 7.5%;
+    background: var(--cream); border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.18), inset 0 0 0 3px rgba(120,80,40,.18);
+    display: flex; align-items: center; padding: 0 10px; gap: 6px;
+  }
+  .top-bar .chip {
+    flex: 1; text-align: center; font-weight: 700; font-size: clamp(10px, 2.4vw, 15px);
+    white-space: nowrap;
+  }
+  .top-bar .chip small { display: block; font-weight: 400; opacity: .7; font-size: .78em; }
+  .c-coins { color: var(--coin); }
+  .c-gems  { color: var(--gem); }
+  .c-reb   { color: var(--rebirth); }
+  .c-combo { color: var(--combo); }
+  .c-weather { color: #fff; background: var(--combo); border-radius: 10px; padding: 4px 6px; flex: 1.3; }
+  .c-cart  { color: var(--cart); }
+  .menu-btn {
+    flex: .5; height: 60%; background: var(--orange); border-radius: 10px;
+    border: none; font-weight: 700; color: #fff; font-size: clamp(9px,2vw,12px);
+    box-shadow: inset 0 0 0 2px rgba(140,80,20,.5);
+  }
+
+  /* bottom bar */
+  .bottom-bar {
+    position: absolute; bottom: 6%; left: 50%; transform: translateX(-50%);
+    width: 90%; max-width: 720px; height: 10%;
+    background: var(--cream); border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.18), inset 0 0 0 3px rgba(120,80,40,.18);
+    display: flex; padding: 6px; gap: 8px;
+  }
+  .bottom-bar button {
+    flex: 1; border: none; border-radius: 12px; color: #fff; font-weight: 700;
+    font-size: clamp(10px, 2.6vw, 15px);
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.12);
+    cursor: pointer; transition: transform .08s;
+  }
+  .bottom-bar button:active { transform: scale(.95); }
+  .b-seeds  { background: var(--green); }
+  .b-up     { background: var(--orange); }
+  .b-team   { background: var(--purple); }
+  .b-invite { background: var(--blue); }
+
+  /* side menu */
+  .side-menu {
+    position: absolute; top: 9%; right: 6%; width: 28%; max-width: 220px;
+    background: #fffae6; border-radius: 16px; padding: 10px; gap: 8px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.2), inset 0 0 0 3px rgba(120,80,40,.18);
+    display: none; flex-direction: column;
+  }
+  .side-menu.show { display: flex; }
+  .side-menu button {
+    width: 100%; border: none; border-radius: 10px; padding: 12px 0;
+    font-weight: 700; color: #fff; font-size: clamp(10px,2.4vw,13px);
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.12); cursor: pointer;
+  }
+  .s-private { background: #ffc864; }
+  .s-mute    { background: #c8c8dc; color: #333; }
+  .s-back    { background: #ff8c8c; }
+
+  /* modal */
+  .modal-root {
+    position: absolute; inset: 0; background: rgba(30,20,45,.55);
+    display: none; align-items: center; justify-content: center; z-index: 20;
+  }
+  .modal-root.show { display: flex; }
+  .modal-panel {
+    width: 86%; max-width: 460px; max-height: 78%; overflow-y: auto;
+    background: #fffcf0; border-radius: 20px; padding: 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.4), inset 0 0 0 3px rgba(120,80,40,.25);
+  }
+  .modal-title-row { display: flex; align-items: center; margin-bottom: 12px; }
+  .modal-title-row h2 { flex: 1; font-size: 20px; color: var(--wood); }
+  .modal-close {
+    border: none; background: #ff8c8c; color: #fff; font-weight: 700;
+    border-radius: 10px; padding: 8px 14px; cursor: pointer;
+  }
+  .modal-row {
+    display: flex; align-items: center; gap: 8px; background: #fff0c8;
+    border-radius: 10px; padding: 10px; margin-bottom: 8px;
+    box-shadow: inset 0 0 0 2px rgba(120,80,40,.15);
+  }
+  .modal-row .nm { flex: .3; font-weight: 700; color: #5a3c14; font-size: 14px; }
+  .modal-row .info { flex: .46; font-size: 12px; color: #785a3c; }
+  .modal-row .buy {
+    flex: .22; border: none; background: var(--green); color: #fff;
+    border-radius: 10px; padding: 10px 0; font-weight: 700; cursor: pointer;
+    font-size: 13px;
+  }
+  .modal-row.sold .buy { opacity: .5; }
+  .countdown { text-align: center; font-weight: 700; color: #785a3c; margin: 8px 0 4px; }
+  .tip-row {
+    background: #f5e7ff; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+    font-size: 13px; color: #5a3c1e; line-height: 1.4;
+  }
+  .tip-row .combo-tip { color: var(--combo); font-weight: 700; }
+
+  /* toast */
+  .toast {
+    position: absolute; top: 18%; left: 30%; width: 40%;
+    background: #28190f; color: #fff; border-radius: 10px; padding: 10px 14px;
+    font-weight: 700; font-size: 14px; text-align: center;
+    opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 30;
+  }
+  .toast.show { opacity: 1; }
+
+  .badge { display:inline-block; background: rgba(0,0,0,.12); border-radius:6px; padding:1px 5px; margin-left:3px; }
+  .note { position:absolute; bottom:1.2%; left:50%; transform:translateX(-50%); font-size:11px; color:#fff; opacity:.8; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+  <div class="scene">
+    <div class="sun"></div>
+    <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+    <div class="island"></div>
+    <div class="plot-row">
+      <div class="plot"><span class="crop-emoji">🌱</span><div class="ring"><i style="width:60%"></i></div></div>
+      <div class="plot"><span class="crop-emoji">🌾</span><div class="ring"><i style="width:100%"></i></div></div>
+      <div class="plot"><span class="crop-emoji">🌟</span><div class="ring"><i style="width:30%"></i></div></div>
+      <div class="plot"><span class="crop-emoji">🌽</span><div class="ring"><i style="width:0%"></i></div></div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <!-- TOP BAR -->
+    <div class="top-bar">
+      <div class="chip c-coins">Coins<small id="coins">50</small></div>
+      <div class="chip c-gems">Gems<small id="gems">0</small></div>
+      <div class="chip c-reb">Rebirths<small id="reb">0</small></div>
+      <div class="chip c-combo" id="comboChip">Combo<small>—</small></div>
+      <div class="chip c-weather" id="weatherChip">☀ Sunny</div>
+      <div class="chip c-cart" id="cartChip">Cart<small>0</small></div>
+      <button class="menu-btn" onclick="toggleMenu()">Menu</button>
+    </div>
+
+    <!-- SIDE MENU -->
+    <div class="side-menu" id="sideMenu">
+      <button class="s-private" onclick="toast('Private Island — Roblox Plus supported','#ffc864')">Private Island</button>
+      <button class="s-mute" id="muteBtn" onclick="toggleMute()">Sound: On</button>
+      <button class="s-back" onclick="toggleMenu()">Close</button>
+    </div>
+
+    <!-- BOTTOM BAR -->
+    <div class="bottom-bar">
+      <button class="b-seeds" onclick="openShop()">Seeds</button>
+      <button class="b-up" onclick="openUpgrades()">Upgrades</button>
+      <button class="b-team" onclick="openTeam()">Team Boosts</button>
+      <button class="b-invite" onclick="toast('Invite dialog (SocialService:PromptGameInvite)','#78b4ff')">Invite Friends</button>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal-root" id="modal">
+      <div class="modal-panel">
+        <div class="modal-title-row">
+          <h2 id="modalTitle">Seed Shop</h2>
+          <button class="modal-close" onclick="closeModal()">Close</button>
+        </div>
+        <div id="modalBody"></div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="note">Co-Op Sky Greenhouse — HUD preview (mirrors MainHUD.client.luau) · 8 crops · 180s restock · combo x1.5–x3.0</div>
+
+<script>
+  // Mirrors GameConfig.Crops
+  const CROPS = [
+    { name:"Sunberry",    cost:10,  grow:"15s", sell:40 },
+    { name:"Glowmelon",   cost:20,  grow:"25s", sell:90 },
+    { name:"Cloudpuff",   cost:25,  grow:"30s", sell:110 },
+    { name:"Honeydew",    cost:35,  grow:"40s", sell:160 },
+    { name:"Moonbean",    cost:50,  grow:"55s", sell:240 },
+    { name:"Starfruit",   cost:60,  grow:"60s", sell:300 },
+    { name:"RainbowRose", cost:80,  grow:"75s", sell:420 },
+    { name:"Dragonpeach", cost:100, grow:"90s", sell:600 },
+  ];
+  const TIER_NAMES = ["Copper","Gold","Rainbow"];
+  const TIER_COSTS = { wateringCan:[150,600,2500], harvestBasket:[200,800,3000] };
+
+  let stock = {};
+  let nextRestock = 180;
+  let muted = false;
+  let playerData = { coins:50, gems:0, rebirths:0, toolLevel:1, basketLevel:1 };
+
+  function restock(){
+    CROPS.forEach((c,i)=>{ stock[c.name] = i<4 ? 12 : (Math.random()<0.6 ? 1+Math.floor(Math.random()*4) : 0); });
+  }
+  restock();
+
+  function fmt(n){ return n.toLocaleString(); }
+  function refreshTop(){
+    document.getElementById('coins').textContent = fmt(playerData.coins);
+    document.getElementById('gems').textContent  = fmt(playerData.gems);
+    document.getElementById('reb').textContent   = fmt(playerData.rebirths);
+    document.getElementById('cartChip').querySelector('small').textContent = '0';
+  }
+  refreshTop();
+
+  // countdown + weather demo
+  setInterval(()=>{
+    nextRestock = Math.max(0, nextRestock-1);
+    if(document.getElementById('modal').classList.contains('show') && shopMode){
+      const cd = document.getElementById('shopCountdown');
+      if(cd) cd.textContent = "Restock in " + Math.ceil(nextRestock) + "s";
+    }
+    if(nextRestock<=0){ restock(); nextRestock=180; toast("Shop restocked!","#78ff96"); }
+  },1000);
+
+  function toggleMenu(){ document.getElementById('sideMenu').classList.toggle('show'); }
+  function toggleMute(){
+    muted = !muted;
+    document.getElementById('muteBtn').textContent = muted ? "Sound: Off" : "Sound: On";
+    if(muted) toast("Sound muted","#c8c8dc");
+  }
+
+  let shopMode = false;
+  function openShop(){
+    shopMode = true;
+    document.getElementById('modalTitle').textContent = "Seed Shop";
+    let rows = "";
+    CROPS.forEach(c=>{
+      const s = stock[c.name]||0;
+      rows += `<div class="modal-row ${s<=0?'sold':''}">
+        <div class="nm">${c.name}</div>
+        <div class="info">Cost: ${c.cost}c | Sell: ${c.sell}c | ${c.grow}<br>Stock: ${s}</div>
+        <button class="buy" ${s<=0?'disabled':''} onclick="buySeed('${c.name}')">Buy</button>
+      </div>`;
+    });
+    rows += `<div class="countdown" id="shopCountdown">Restock in ${Math.ceil(nextRestock)}s</div>`;
+    document.getElementById('modalBody').innerHTML = rows;
+    openModal();
+  }
+  function buySeed(name){
+    const c = CROPS.find(x=>x.name===name);
+    if((stock[name]||0)<=0){ toast(name+" sold out","#ff9090"); return; }
+    if(playerData.coins < c.cost){ toast("Not enough coins","#ffa040"); return; }
+    playerData.coins -= c.cost;
+    stock[name] = (stock[name]||0)-1;
+    toast("Bought "+name+" seed!","#78ff96");
+    refreshTop(); openShop();
+  }
+
+  function openUpgrades(){
+    shopMode = false;
+    document.getElementById('modalTitle').textContent = "Upgrades";
+    function toolRow(toolName, currentLevel){
+      const costs = TIER_COSTS[toolName];
+      let rows = "";
+      TIER_NAMES.forEach((tn,i)=>{
+        let state, btn="";
+        if(i+1===currentLevel) state="Equipped";
+        else if(i+1===currentLevel+1){ state=costs[i]+" coins"; btn=`<button class="buy" onclick="buyTool('${toolName}')">Upgrade</button>`; }
+        else state="Locked";
+        rows += `<div class="modal-row"><div class="nm">${toolName} — ${tn}</div><div class="info">${state}</div>${btn}</div>`;
+      });
+      return rows;
+    }
+    document.getElementById('modalBody').innerHTML = toolRow("wateringCan",playerData.toolLevel) + toolRow("harvestBasket",playerData.basketLevel);
+    openModal();
+  }
+  function buyTool(toolName){
+    const costs = TIER_COSTS[toolName];
+    const lvl = toolName==="wateringCan"? playerData.toolLevel : playerData.basketLevel;
+    if(lvl>=3){ toast("Already maxed","#ff9090"); return; }
+    if(playerData.coins < costs[lvl]){ toast("Not enough coins","#ffa040"); return; }
+    playerData.coins -= costs[lvl];
+    if(toolName==="wateringCan") playerData.toolLevel++; else playerData.basketLevel++;
+    toast("Upgraded!","#78ff96"); refreshTop(); openUpgrades();
+  }
+
+  function openTeam(){
+    shopMode = false;
+    document.getElementById('modalTitle').textContent = "Team Boosts";
+    const tips = [
+      "Teamwork Combo: water, harvest, or load together within 10 seconds to fill the combo bar (up to x3.0).",
+      "Weather events fire every 10 minutes: Sunny Boost, Bubble Rain, and Starfall.",
+      "Deliver crates to the Cloud Market for a combo-multiplied team payout.",
+      "All eggs and pets are earned through gameplay — no paid mystery items, ever."
+    ];
+    let rows = tips.map(t=>`<div class="tip-row">• ${t}</div>`).join("");
+    rows += `<div class="tip-row combo-tip">Current combo: x2.25</div>`;
+    document.getElementById('modalBody').innerHTML = rows;
+    openModal();
+  }
+
+  function openModal(){ document.getElementById('modal').classList.add('show'); document.getElementById('sideMenu').classList.remove('show'); }
+  function closeModal(){ document.getElementById('modal').classList.remove('show'); shopMode=false; }
+
+  let toastTimer;
+  function toast(msg, color){
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.style.color = color || "#fff";
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>el.classList.remove('show'),2500);
+  }
+
+  // demo: combo pulse + weather banner occasionally
+  const weathers = ["☀ Sunny Boost x2","💧 Bubble Rain","✨ Starfall!","🌈 Rainbow Rain x3"];
+  let wi = 0;
+  setInterval(()=>{
+    wi = (wi+1)%weathers.length;
+    document.getElementById('weatherChip').textContent = weathers[wi];
+  }, 8000);
+</script>
+</body>
+</html>
