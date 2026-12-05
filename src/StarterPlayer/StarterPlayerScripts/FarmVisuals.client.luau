@@ -67,37 +67,64 @@ local function buildCropModel(cropName: string, mutation: string, stage: number)
 
 	local stemHeight = if stage == 1 then 0.8 elseif stage == 2 then 1.5 else 2.2
 	local fruitSize = if stage == 1 then 0.65 elseif stage == 2 then 1.15 else 2.1
+	-- Realistic stem color
+	local stemColor = Color3.fromRGB(60, 120, 50)
+
+	-- Thick stem
 	local stem = Instance.new("Part")
 	stem.Name = "Stem"
-	stem.Size = Vector3.new(0.4, stemHeight, 0.4)
+	stem.Size = Vector3.new(0.35, stemHeight, 0.35)
 	stem.Position = Vector3.new(0, stemHeight / 2, 0)
 	stem.Material = Enum.Material.SmoothPlastic
-	stem.Color = Color3.fromRGB(70, 140, 60)
+	stem.Color = stemColor
 	stem.CanCollide = false
 	stem.Anchored = true
 	stem.Parent = model
 
+	-- A second thinner top segment for a more natural stalk
+	if stage >= 2 then
+		local top = Instance.new("Part")
+		top.Name = "TopStem"
+		top.Size = Vector3.new(0.22, stemHeight * 0.4, 0.22)
+		top.Position = Vector3.new(0, stemHeight + stemHeight * 0.2, 0)
+		top.Material = Enum.Material.SmoothPlastic
+		top.Color = stemColor
+		top.CanCollide = false
+		top.Anchored = true
+		top.Parent = model
+	end
+
+	-- Fruit / blossom: use a more natural shape and material
 	local fruit = Instance.new("Part")
 	fruit.Name = "Fruit"
-	fruit.Shape = Enum.PartType.Ball
-	fruit.Size = Vector3.new(fruitSize, fruitSize, fruitSize)
+	fruit.Shape = Enum.PartType.Cylinder
+	fruit.Size = Vector3.new(fruitSize, fruitSize * 0.9, fruitSize)
 	fruit.Position = Vector3.new(0, stemHeight + fruitSize * 0.55, 0)
-	fruit.Material = Enum.Material.Neon
+	fruit.Material = Enum.Material.SmoothPlastic
 	fruit.Color = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
 	fruit.CanCollide = false
 	fruit.Anchored = true
 	fruit.Parent = model
 
+	-- Realistic leaves: multiple angled leaves at different heights
 	if stage >= 2 then
-		for index, x in ipairs({ -0.55, 0.55, -0.45, 0.45 }) do
-			if stage == 2 and index > 2 then break end
-			local leaf = Instance.new("WedgePart")
+		local leafPositions = {
+			{ x = -0.6, y = 0.5, z = 0, rot = -40 },
+			{ x = 0.6, y = 0.5, z = 0, rot = 40 },
+			{ x = 0, y = 0.75, z = -0.55, rot = 25 },
+			{ x = 0, y = 0.75, z = 0.55, rot = -25 },
+		}
+		local count = if stage == 2 then 2 else 4
+		for index = 1, count do
+			local lp = leafPositions[index]
+			local leaf = Instance.new("Part")
 			leaf.Name = "Leaf" .. tostring(index)
-			leaf.Size = Vector3.new(0.8, 0.25, 0.6)
-			leaf.CFrame = CFrame.new(x, stemHeight * (if index <= 2 then 0.55 else 0.8), 0)
-				* CFrame.Angles(0, math.rad(if x < 0 then -35 else 35), math.rad(25))
+			leaf.Shape = Enum.PartType.Cylinder
+			leaf.Size = Vector3.new(0.9, 0.18, 0.45)
+			leaf.CFrame = CFrame.new(lp.x, stemHeight * lp.y, lp.z)
+				* CFrame.Angles(0, math.rad(lp.rot), 0)
 			leaf.Material = Enum.Material.SmoothPlastic
-			leaf.Color = Color3.fromRGB(74, 190, 106)
+			leaf.Color = Color3.fromRGB(50, 165, 80)
 			leaf.CanCollide = false
 			leaf.Anchored = true
 			leaf.Parent = model
@@ -117,28 +144,33 @@ end
 local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "ProgressRing"
-	billboard.MaxDistance = 45
-	billboard.Size = UDim2.fromOffset(120, 32)
-	billboard.StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0)
+	billboard.MaxDistance = 50
+	billboard.Size = UDim2.fromOffset(140, 36)
+	billboard.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
-	frame.BackgroundColor3 = Color3.new(0.15, 0.1, 0.2)
-	frame.BackgroundTransparency = 0.35
+	frame.BackgroundColor3 = Color3.fromRGB(40, 35, 55)
+	frame.BackgroundTransparency = 0.25
 	frame.Parent = billboard
 
 	local corner = Instance.new("UICorner", frame)
-	corner.CornerRadius = UDim.new(0, 12)
+	corner.CornerRadius = UDim.new(0, 14)
+
+	local stroke = Instance.new("UIStroke", frame)
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Thickness = 2
+	stroke.Transparency = 0.4
 
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.AnchorPoint = Vector2.new(0, 0)
 	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(255, 220, 80)
+	fill.BackgroundColor3 = Color3.fromRGB(255, 215, 90)
 	fill.Parent = frame
 
 	local fillCorner = Instance.new("UICorner", fill)
-	fillCorner.CornerRadius = UDim.new(0, 8)
+	fillCorner.CornerRadius = UDim.new(0, 10)
 
 	local label = Instance.new("TextLabel")
 	label.Name = "Percent"
@@ -164,27 +196,30 @@ local function setFill(state: { fill: Frame?, percent: TextLabel? }, growth: num
 end
 
 local function spawnWaterSplash(plot: Part)
-	for _ = 1, 7 do
+	for _ = 1, 9 do
 		local droplet = Instance.new("Part")
 		droplet.Name = "WaterSplash"
 		droplet.Shape = Enum.PartType.Ball
-		droplet.Size = Vector3.new(0.24, 0.24, 0.24)
-		droplet.Position = plot.Position + Vector3.new(math.random(-2, 2), 1.5, math.random(-2, 2))
+		droplet.Size = Vector3.new(0.22, 0.22, 0.22)
+		local startX = math.random(-2, 2)
+		local startZ = math.random(-2, 2)
+		droplet.Position = plot.Position + Vector3.new(startX, plot.Size.Y / 2 + 1.2, startZ)
 		droplet.Material = Enum.Material.Neon
-		droplet.Color = Color3.fromRGB(105, 210, 255)
+		droplet.Color = Color3.fromRGB(120, 200, 255)
+		droplet.Transparency = 0.3
 		droplet.Anchored = true
 		droplet.CanCollide = false
 		droplet.Parent = Workspace
 		TweenService:Create(
 			droplet,
-			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{
-				Position = droplet.Position + Vector3.new(0, math.random(12, 24) / 10, 0),
+				Position = droplet.Position + Vector3.new(0, -0.8, 0),
 				Transparency = 1,
-				Size = Vector3.new(0.08, 0.08, 0.08),
+				Size = Vector3.new(0.1, 0.1, 0.1),
 			}
 		):Play()
-		Debris:AddItem(droplet, 0.45)
+		Debris:AddItem(droplet, 0.5)
 	end
 end
 

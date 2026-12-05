@@ -101,11 +101,24 @@ local function buildStand(
 	colors: { Color3 }
 ): TextLabel?
 	local wood = GameConfig.Visual.wood
-	createPart(parent, name .. "Base", Vector3.new(12, 1, 8), center + Vector3.new(0, 0.5, 0), wood)
-	local counter = createPart(parent, name .. "Counter", Vector3.new(10, 1, 4), center + Vector3.new(0, 1.5, 0), GameConfig.Visual.cream)
-	for _, x in ipairs({ -4.5, 4.5 }) do
-		createPart(parent, name .. "Post", Vector3.new(0.7, 5, 0.7), center + Vector3.new(x, 3.5, 0), wood)
+	local woodDark = GameConfig.Visual.woodDark
+	-- Stone base platform
+	createPart(parent, name .. "Base", Vector3.new(12, 1, 8), center + Vector3.new(0, 0.5, 0), GameConfig.Visual.stone)
+	-- Wooden counter (front section)
+	local counter = createPart(parent, name .. "Counter", Vector3.new(10, 1, 4), center + Vector3.new(0, 1.5, 0), wood)
+	-- Counter top (lighter wood)
+	createPart(parent, name .. "CounterTop", Vector3.new(10.4, 0.3, 4.4), center + Vector3.new(0, 2.15, 0), woodDark)
+	-- Back panel (a wall behind the counter for a real stall feel)
+	createPart(parent, name .. "BackPanel", Vector3.new(10, 4, 0.4), center + Vector3.new(0, 3.5, -1.8), wood)
+	-- Side panels
+	for _, x in ipairs({ -4.7, 4.7 }) do
+		createPart(parent, name .. "SidePanel", Vector3.new(0.4, 4, 8), center + Vector3.new(x, 3.5, 0), wood)
 	end
+	-- Awning support poles
+	for _, x in ipairs({ -4.5, 4.5 }) do
+		createPart(parent, name .. "Post", Vector3.new(0.7, 5, 0.7), center + Vector3.new(x, 3.5, 0), woodDark)
+	end
+	-- Awning roof
 	createPart(parent, name .. "Awning", Vector3.new(12, 0.6, 6), center + Vector3.new(0, 6, 0), GameConfig.Visual.blush)
 	for index, color in ipairs(colors) do
 		local stripe = createPart(
@@ -117,8 +130,10 @@ local function buildStand(
 		)
 		stripe.CanCollide = false
 	end
+	-- Sign board
 	local sign = createPart(parent, name .. "Sign", Vector3.new(10, 2.5, 0.5), center + Vector3.new(0, 8, 0), wood)
 	local signLabel = addSurfaceSign(sign, title, center.X < 0)
+	-- Display crates on the counter (more of them, with a top surface)
 	for index, color in ipairs(colors) do
 		local crate = createPart(
 			parent,

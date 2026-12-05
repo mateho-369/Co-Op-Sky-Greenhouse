@@ -82,6 +82,82 @@ end
 
 -- ── World builder ────────────────────────────────────────────────────────────
 
+local function buildDecorPart(
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	shape: Enum.PartType?,
+	canCollide: boolean
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material
+	if shape then p.Shape = shape end
+	p.Anchored = true
+	p.CanCollide = canCollide
+	p.Parent = parent
+	return p
+end
+
+local function buildTree(parent: Instance, x: number, z: number, topY: number, scale: number)
+	local top = topY
+	-- trunk
+	buildDecorPart("Trunk", Vector3.new(1.6 * scale, 7 * scale, 1.6 * scale),
+		CFrame.new(x, top - 3.5 * scale, z), GameConfig.Visual.bark,
+		Enum.Material.SmoothPlastic, parent, nil, true)
+	-- foliage clusters (a fluffy tree canopy)
+	for _, offset in ipairs({
+		Vector3.new(0, 5 * scale, 0),
+		Vector3.new(2.2 * scale, 4.5 * scale, 0.5 * scale),
+		Vector3.new(-2.2 * scale, 4.5 * scale, 0.5 * scale),
+		Vector3.new(0.5 * scale, 4 * scale, 2 * scale),
+		Vector3.new(-0.5 * scale, 4 * scale, -2 * scale),
+		Vector3.new(0, 6.5 * scale, 0),
+	}) do
+		local r = 3.4 * scale
+		buildDecorPart("Canopy", Vector3.new(r, r, r),
+			CFrame.new(x + offset.X, top + offset.Y, z + offset.Z),
+			if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
+			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
+	end
+end
+
+local function buildFlowerPatch(parent: Instance, x: number, z: number, topY: number)
+	local flowerColors = { GameConfig.Visual.flowerPink, GameConfig.Visual.flowerYellow, GameConfig.Visual.flowerWhite, GameConfig.Visual.blush }
+	for _, offset in ipairs({
+		Vector3.new(0, 0, 0), Vector3.new(1.5, 0, 0.5), Vector3.new(-1.5, 0, 0.7),
+		Vector3.new(0.8, 0, -1.5), Vector3.new(-0.8, 0, -1.2),
+	}) do
+		-- stem
+		buildDecorPart("Stem", Vector3.new(0.2, 0.9, 0.2),
+			CFrame.new(x + offset.X, topY + 0.45, z + offset.Z),
+			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, parent, nil, false)
+		-- bloom
+		buildDecorPart("Bloom", Vector3.new(0.7, 0.7, 0.7),
+			CFrame.new(x + offset.X, topY + 1.1, z + offset.Z),
+			flowerColors[math.random(1, #flowerColors)],
+			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
+	end
+end
+
+local function buildBush(parent: Instance, x: number, z: number, topY: number, scale: number)
+	for _, offset in ipairs({
+		Vector3.new(0, 0, 0), Vector3.new(1.6 * scale, 0, 0.4 * scale),
+		Vector3.new(-1.6 * scale, 0, 0.4 * scale), Vector3.new(0, 0, 1.6 * scale),
+	}) do
+		buildDecorPart("Bush", Vector3.new(2.2 * scale, 2.2 * scale, 2.2 * scale),
+			CFrame.new(x + offset.X, topY + 1.1 * scale, z + offset.Z),
+			if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
+			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
+	end
+end
+
 local function ensureIsland()
 	-- Remove any stale island from previous sessions so we always get a fresh one
 	local old = Workspace:FindFirstChild("SkyIsland")
@@ -92,34 +168,64 @@ local function ensureIsland()
 	decor.Name = "GreenhouseDecor"
 	decor.Parent = Workspace
 
+	local topY = GameConfig.World.islandTopY
+	local half = GameConfig.World.islandSize / 2
+
+	-- Main grass island body
 	local island = Instance.new("Part")
 	island.Name       = "SkyIsland"
 	island.Size       = Vector3.new(GameConfig.World.islandSize, 8, GameConfig.World.islandSize)
-	island.Position   = Vector3.new(0, GameConfig.World.islandTopY - 4, 0)
+	island.Position   = Vector3.new(0, topY - 4, 0)
 	island.Material   = Enum.Material.SmoothPlastic
 	island.Color      = GameConfig.Visual.grass
 	island.Anchored   = true
 	island.CanCollide = true
 	island.Parent     = Workspace
 
+	-- A darker grass patch variation for visual depth
+	local patch = Instance.new("Part")
+	patch.Name = "GrassPatch"
+	patch.Size = Vector3.new(50, 8.2, 50)
+	patch.Position = Vector3.new(-20, topY - 3.9, 10)
+	patch.Material = Enum.Material.SmoothPlastic
+	patch.Color = GameConfig.Visual.grassDark
+	patch.Anchored = true
+	patch.CanCollide = false
+	patch.Transparency = 0.25
+	patch.Parent = decor
+
+	-- Stone border ring around the island edge (a low stone wall for a real garden feel)
+	for index = 1, 56 do
+		local angle = (index - 1) * (math.pi * 2 / 56)
+		local radius = half - 2
+		local x = math.cos(angle) * radius
+		local z = math.sin(angle) * radius
+		local sz = if index % 4 == 0 then 4 else 3
+		buildDecorPart("BorderStone" .. tostring(index),
+			Vector3.new(sz, 1.6, sz),
+			CFrame.new(x, topY + 0.8, z),
+			if index % 3 == 0 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone,
+			Enum.Material.SmoothPlastic, decor, nil, true)
+	end
+
+	-- Spawn plaza (stone circle)
 	local plaza = Instance.new("Part")
 	plaza.Name = "SpawnPlaza"
 	plaza.Shape = Enum.PartType.Cylinder
 	plaza.Size = Vector3.new(1, 18, 18)
-	plaza.CFrame = CFrame.new(0, GameConfig.World.islandTopY + 0.45, 0)
-		* CFrame.Angles(0, 0, math.rad(90))
+	plaza.CFrame = CFrame.new(0, topY + 0.45, 0) * CFrame.Angles(0, 0, math.rad(90))
 	plaza.Material = Enum.Material.SmoothPlastic
-	plaza.Color = GameConfig.Visual.cream
+	plaza.Color = GameConfig.Visual.stone
 	plaza.Anchored = true
 	plaza.CanCollide = true
 	plaza.Parent = decor
 
+	-- Center accent pad
 	local centerPad = Instance.new("Part")
 	centerPad.Name = "SpawnAccent"
 	centerPad.Shape = Enum.PartType.Cylinder
 	centerPad.Size = Vector3.new(0.25, 10, 10)
-	centerPad.CFrame = CFrame.new(0, GameConfig.World.islandTopY + 1.05, 0)
-		* CFrame.Angles(0, 0, math.rad(90))
+	centerPad.CFrame = CFrame.new(0, topY + 1.05, 0) * CFrame.Angles(0, 0, math.rad(90))
 	centerPad.Material = Enum.Material.Neon
 	centerPad.Color = GameConfig.Visual.gold
 	centerPad.Transparency = 0.18
@@ -127,22 +233,58 @@ local function ensureIsland()
 	centerPad.CanCollide = false
 	centerPad.Parent = decor
 
-	for index, position in ipairs({
-		Vector3.new(-62, GameConfig.World.islandTopY - 10, -48),
-		Vector3.new(62, GameConfig.World.islandTopY - 12, -48),
-		Vector3.new(-64, GameConfig.World.islandTopY - 10, 44),
-		Vector3.new(64, GameConfig.World.islandTopY - 12, 44),
-		Vector3.new(-44, GameConfig.World.islandTopY - 14, 64),
-		Vector3.new(44, GameConfig.World.islandTopY - 13, 64),
+	-- A winding stone path from spawn plaza toward the plots and the bridge
+	for index, pos in ipairs({
+		Vector3.new(0, topY + 0.6, 4),
+		Vector3.new(0, topY + 0.6, 10),
+		Vector3.new(0, topY + 0.6, 16),
+		Vector3.new(0, topY + 0.6, 22),
+		Vector3.new(0, topY + 0.6, 28),
 	}) do
+		local path = Instance.new("Part")
+		path.Name = "PathStone" .. tostring(index)
+		path.Size = Vector3.new(4, 0.4, 3)
+		path.Position = pos + Vector3.new(math.random(-0.6, 0.6), 0, 0)
+		path.Material = Enum.Material.SmoothPlastic
+		path.Color = if index % 2 == 0 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone
+		path.Anchored = true
+		path.CanCollide = true
+		path.Parent = decor
+	end
+
+	-- Decorative trees around the island edge
+	buildTree(decor, -55, -42, topY, 1.1)
+	buildTree(decor, 55, -44, topY, 1.0)
+	buildTree(decor, -50, 44, topY, 1.2)
+	buildTree(decor, 52, 46, topY, 1.1)
+	buildTree(decor, 0, -50, topY, 0.9)
+
+	-- Bushes and flower patches for a lived-in garden feel
+	buildBush(decor, -30, -10, topY, 1.0)
+	buildBush(decor, 32, 8, topY, 1.1)
+	buildFlowerPatch(decor, -28, 20, topY)
+	buildFlowerPatch(decor, 30, -18, topY)
+	buildFlowerPatch(decor, -10, 35, topY)
+
+	-- Cloud supports under the island (more, varied)
+	local cloudPositions = {
+		Vector3.new(-50, topY - 12, -44),
+		Vector3.new(52, topY - 14, -46),
+		Vector3.new(-52, topY - 10, 46),
+		Vector3.new(54, topY - 12, 44),
+		Vector3.new(-38, topY - 16, 58),
+		Vector3.new(40, topY - 15, 58),
+		Vector3.new(0, topY - 18, -48),
+	}
+	for index, position in ipairs(cloudPositions) do
 		local cloud = Instance.new("Part")
 		cloud.Name = "IslandCloud" .. tostring(index)
 		cloud.Shape = Enum.PartType.Ball
-		cloud.Size = Vector3.new(22, 10, 18)
+		cloud.Size = Vector3.new(26, 12, 20)
 		cloud.Position = position
 		cloud.Material = Enum.Material.SmoothPlastic
 		cloud.Color = if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud
-		cloud.Transparency = 0.12
+		cloud.Transparency = 0.1
 		cloud.Anchored = true
 		cloud.CanCollide = false
 		cloud.Parent = decor
@@ -162,7 +304,7 @@ local function ensureIsland()
 		bloom.Name = "CozyBloom"
 		bloom.Parent = Lighting
 	end
-	(bloom :: BloomEffect).Intensity = 0.25
+	(bloom :: BloomEffect).Intensity = 0.3
 	(bloom :: BloomEffect).Threshold = 1.1
 
 	local atmosphere = Lighting:FindFirstChild("CozyAtmosphere")
@@ -177,16 +319,43 @@ local function ensureIsland()
 	cozyAtmosphere.Color = Color3.fromRGB(205, 225, 255)
 	cozyAtmosphere.Decay = Color3.fromRGB(255, 232, 210)
 
+	-- Warm directional "sun" light for realistic shadows and warmth
+	local sun = Lighting:FindFirstChild("CozySun")
+	if not sun or not sun:IsA("DirectionalLight") then
+		if sun then sun:Destroy() end
+		sun = Instance.new("DirectionalLight")
+		sun.Name = "CozySun"
+		sun.Parent = Lighting
+	end
+	local cozySun = sun :: DirectionalLight
+	cozySun.Brightness = 1.4
+	cozySun.Color = Color3.fromRGB(255, 240, 215)
+	cozySun.Shadows = true
+	cozySun.LightDirection = Vector3.new(-0.4, -1, -0.6)
+
+	-- Soft fill light to lift shadows
+	local fill = Lighting:FindFirstChild("CozyFill")
+	if not fill or not fill:IsA("PointLight") then
+		if fill then fill:Destroy() end
+		fill = Instance.new("PointLight")
+		fill.Name = "CozyFill"
+		fill.Parent = Lighting
+	end
+	local cozyFill = fill :: PointLight
+	cozyFill.Brightness = 0.6
+	cozyFill.Range = 120
+	cozyFill.Color = Color3.fromRGB(200, 220, 255)
+
 	-- Move or create the SpawnLocation on top of the island
 	local spawn = Workspace:FindFirstChild("SpawnLocation")
 	if spawn and spawn:IsA("SpawnLocation") then
-		spawn.Position = Vector3.new(0, GameConfig.World.islandTopY + 1, 0)
+		spawn.Position = Vector3.new(0, topY + 1, 0)
 		spawn.Anchored = true
 	else
 		local s = Instance.new("SpawnLocation")
 		s.Name      = "SpawnLocation"
 		s.Size      = Vector3.new(6, 1, 6)
-		s.Position  = Vector3.new(0, GameConfig.World.islandTopY + 1, 0)
+		s.Position  = Vector3.new(0, topY + 1, 0)
 		s.Anchored  = true
 		s.Neutral   = true
 		s.BrickColor = BrickColor.new("Bright green")
@@ -243,6 +412,7 @@ local function ensurePlots()
 	end
 
 	local desired = FarmManager.GetMaxPlotCount()
+	local topY = GameConfig.World.islandTopY
 	for index = 1, desired do
 		local name = "Plot" .. tostring(index)
 		local part = folder:FindFirstChild(name)
@@ -253,7 +423,7 @@ local function ensurePlots()
 			p.Size       = GameConfig.Plots.size
 			p.Position   = gridPosition(index)
 			p.Material   = Enum.Material.SmoothPlastic
-			p.Color      = GameConfig.Visual.soil
+			p.Color      = GameConfig.Visual.soilDark
 			p.Anchored   = true
 			p.CanCollide = true
 			p.Parent     = folder
@@ -287,11 +457,13 @@ local function ensurePlots()
 		p2.Position = gridPosition(index)
 		p2.Size = GameConfig.Plots.size
 		p2.Material = Enum.Material.SmoothPlastic
-		p2.Color = GameConfig.Visual.soil
+		p2.Color = GameConfig.Visual.soilDark
 		if not p2:FindFirstChild("PlanterFrame") then
 			local frame = Instance.new("Model")
 			frame.Name = "PlanterFrame"
-			local railY = p2.Position.Y + p2.Size.Y / 2 - GameConfig.Plots.borderHeight / 2
+			local plotCenter = p2.Position
+			local railY = plotCenter.Y + p2.Size.Y / 2 - GameConfig.Plots.borderHeight / 2
+			-- Sturdier wood border with a cap on top
 			for _, rail in ipairs({
 				{ "Front", Vector3.new(8, GameConfig.Plots.borderHeight, 0.8), Vector3.new(0, 0, -3.5) },
 				{ "Back", Vector3.new(8, GameConfig.Plots.borderHeight, 0.8), Vector3.new(0, 0, 3.5) },
@@ -301,13 +473,23 @@ local function ensurePlots()
 				local border = Instance.new("Part")
 				border.Name = rail[1] :: string
 				border.Size = rail[2] :: Vector3
-				border.Position = p2.Position + Vector3.new(0, railY - p2.Position.Y, 0) + (rail[3] :: Vector3)
+				border.Position = plotCenter + Vector3.new(0, railY - plotCenter.Y, 0) + (rail[3] :: Vector3)
 				border.Material = Enum.Material.SmoothPlastic
 				border.Color = GameConfig.Visual.wood
 				border.Anchored = true
 				border.CanCollide = true
 				border.Parent = frame
 			end
+			-- Top wood cap for a finished planter look
+			local cap = Instance.new("Part")
+			cap.Name = "Cap"
+			cap.Size = Vector3.new(8.4, 0.3, 6.4)
+			cap.Position = plotCenter + Vector3.new(0, p2.Size.Y / 2 + 0.15, 0)
+			cap.Material = Enum.Material.SmoothPlastic
+			cap.Color = GameConfig.Visual.woodDark
+			cap.Anchored = true
+			cap.CanCollide = true
+			cap.Parent = frame
 			frame.Parent = p2
 		end
 		if not plots[name] or plots[name].part ~= p2 then
@@ -325,6 +507,70 @@ local function ensurePlots()
 		end
 	end
 
+end
+
+-- Build a greenhouse glass roof over the plot grid for a real sky-greenhouse look
+local function ensureGreenhouseRoof()
+	local old = Workspace:FindFirstChild("GreenhouseRoof")
+	if old then old:Destroy() end
+	local roof = Instance.new("Model")
+	roof.Name = "GreenhouseRoof"
+	local topY = GameConfig.World.islandTopY
+	local plotGrid = GameConfig.Plots
+	local gridCenter = plotGrid.center
+	local gridSpanX = 8 * 2 + 6
+	local gridSpanZ = 3 * 2 + 6
+
+	-- Glass roof panels (transparent, with metal frames)
+	local roofY = topY + 7
+	for sideX in ipairs({ -1, 1 }) do
+		for sideZ in ipairs({ -1, 1 }) do
+			local panel = Instance.new("Part")
+			panel.Name = "GlassPanel" .. tostring(sideX) .. tostring(sideZ)
+			panel.Size = Vector3.new(gridSpanX / 2 + 0.4, 0.5, gridSpanZ / 2 + 0.4)
+			panel.Position = gridCenter + Vector3.new(
+				sideX * (gridSpanX / 4),
+				roofY,
+				sideZ * (gridSpanZ / 4)
+			)
+			panel.Material = Enum.Material.Glass
+			panel.Color = GameConfig.Visual.glass
+			panel.Transparency = 0.35
+			panel.Anchored = true
+			panel.CanCollide = false
+			panel.Parent = roof
+		end
+	end
+
+	-- Metal ridge beam across the top
+	local ridge = Instance.new("Part")
+	ridge.Name = "RidgeBeam"
+	ridge.Size = Vector3.new(gridSpanX + 2, 1, 1.4)
+	ridge.Position = gridCenter + Vector3.new(0, roofY + 0.5, 0)
+	ridge.Material = Enum.Material.Metal
+	ridge.Color = GameConfig.Visual.metal
+	ridge.Anchored = true
+	ridge.CanCollide = false
+	ridge.Parent = roof
+
+	-- Corner posts for the greenhouse
+	for _, corner in ipairs({
+		Vector3.new(-gridSpanX / 2, 0, -gridSpanZ / 2),
+		Vector3.new(gridSpanX / 2, 0, -gridSpanZ / 2),
+		Vector3.new(-gridSpanX / 2, 0, gridSpanZ / 2),
+		Vector3.new(gridSpanX / 2, 0, gridSpanZ / 2),
+	}) do
+		local post = Instance.new("Part")
+		post.Name = "Post"
+		post.Size = Vector3.new(1, 7, 1)
+		post.Position = gridCenter + corner + Vector3.new(0, 3.5, 0)
+		post.Material = Enum.Material.Metal
+		post.Color = GameConfig.Visual.metalDark
+		post.Anchored = true
+		post.CanCollide = true
+		post.Parent = roof
+	end
+	roof.Parent = Workspace
 end
 
 -- ── Public ───────────────────────────────────────────────────────────────────
@@ -399,8 +645,8 @@ local function spawnCropPickup(plot: PlotState, cropName: string, mutation: stri
 	part.Name         = "CropPickup_" .. cropName
 	part.Size         = Vector3.new(2, 2, 2)
 	part.Position     = plot.part.Position + Vector3.new(0, 4, 0)
-	part.Material     = Enum.Material.Neon
-	part.Color        = crop.color
+	part.Material     = Enum.Material.SmoothPlastic
+	part.Color        = GameConfig.Visual.woodDark
 	part.CanCollide   = true
 	part.Anchored     = false
 	local physicalProperties = part.CurrentPhysicalProperties
@@ -416,6 +662,29 @@ local function spawnCropPickup(plot: PlotState, cropName: string, mutation: stri
 	part:SetAttribute("NoDespawn",      true)
 	part.AssemblyLinearVelocity = Vector3.new(0, 10, 0)
 	part.Parent = Workspace
+
+	-- Wooden crate frame (visual, follows the physics part)
+	local crateFrame = Instance.new("Part")
+	crateFrame.Name = "CrateFrame"
+	crateFrame.Size = Vector3.new(2, 2, 2)
+	crateFrame.Material = Enum.Material.SmoothPlastic
+	crateFrame.Color = GameConfig.Visual.wood
+	crateFrame.CanCollide = false
+	crateFrame.Anchored = true
+	crateFrame.Massless = true
+	crateFrame.Parent = part
+
+	-- Colored fruit crate insert (the visible fruit)
+	local crateInsert = Instance.new("Part")
+	crateInsert.Name = "CrateInsert"
+	crateInsert.Size = Vector3.new(1.6, 1.6, 1.6)
+	crateInsert.Material = Enum.Material.SmoothPlastic
+	crateInsert.Color = crop.color
+	crateInsert.CanCollide = false
+	crateInsert.Anchored = true
+	crateInsert.Massless = true
+	crateInsert.Parent = part
+
 	attachPickupTouch(part)
 end
 
@@ -556,6 +825,7 @@ function FarmManager.Init()
 
 	ensureIsland()
 	ensurePlots()
+	ensureGreenhouseRoof()
 	print("[CoOp] FarmManager: island + " .. tostring(FarmManager.GetMaxPlotCount()) .. " plots created")
 
 	local function safe(label: string, fn: () -> ())

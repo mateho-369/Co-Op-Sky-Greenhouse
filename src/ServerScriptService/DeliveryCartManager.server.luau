@@ -139,15 +139,31 @@ local function ensureMarket()
 	deck.Size = GameConfig.Delivery.bridgeSize
 	deck.Position = GameConfig.Delivery.bridge
 	deck.Material = Enum.Material.SmoothPlastic
-	deck.Color = GameConfig.Visual.cloud
+	deck.Color = GameConfig.Visual.stone
 	deck.Anchored = true
 	deck.CanCollide = true
 	deck.Parent = bridge
+	-- Raised curb on both sides of the deck for a finished bridge look
+	for _, side in ipairs({ -1, 1 }) do
+		local curb = Instance.new("Part")
+		curb.Name = "DeckCurb"
+		curb.Size = Vector3.new(0.6, 0.8, GameConfig.Delivery.bridgeSize.Z)
+		curb.Position = Vector3.new(
+			GameConfig.Delivery.bridge.X + side * (GameConfig.Delivery.bridgeSize.X / 2 - 0.3),
+			GameConfig.Delivery.bridge.Y + 0.4,
+			GameConfig.Delivery.bridge.Z
+		)
+		curb.Material = Enum.Material.SmoothPlastic
+		curb.Color = GameConfig.Visual.stoneDark
+		curb.Anchored = true
+		curb.CanCollide = true
+		curb.Parent = bridge
+	end
 	local stripeWidth = GameConfig.Delivery.bridgeSize.X / #GameConfig.Visual.bridge
 	for index, color in ipairs(GameConfig.Visual.bridge) do
 		local stripe = Instance.new("Part")
 		stripe.Name = "RainbowStripe" .. tostring(index)
-		stripe.Size = Vector3.new(stripeWidth + 0.04, 0.12, GameConfig.Delivery.bridgeSize.Z)
+		stripe.Size = Vector3.new(stripeWidth + 0.04, 0.12, GameConfig.Delivery.bridgeSize.Z - 1)
 		stripe.Position = Vector3.new(
 			GameConfig.Delivery.bridge.X - GameConfig.Delivery.bridgeSize.X / 2
 				+ stripeWidth * (index - 0.5),
@@ -156,11 +172,12 @@ local function ensureMarket()
 		)
 		stripe.Material = Enum.Material.Neon
 		stripe.Color = color
-		stripe.Transparency = 0.2
+		stripe.Transparency = 0.15
 		stripe.Anchored = true
 		stripe.CanCollide = false
 		stripe.Parent = bridge
 	end
+	-- Cloud guardrails (fluffy bumps along both sides)
 	for _, side in ipairs({ -1, 1 }) do
 		for segment = 1, 8 do
 			local rail = Instance.new("Part")
@@ -218,7 +235,7 @@ local function ensureMarket()
 		platform.Size = GameConfig.Delivery.marketZoneSize
 		platform.Position = GameConfig.Delivery.marketPlatform
 		platform.Material = Enum.Material.SmoothPlastic
-		platform.Color = Color3.fromRGB(205, 225, 255)
+		platform.Color = Color3.fromRGB(220, 230, 245)
 		platform.Anchored = true
 		platform.CanCollide = true
 		platform.Parent = Workspace
@@ -227,23 +244,34 @@ local function ensureMarket()
 	if not Workspace:FindFirstChild("CloudMarketArch") then
 		local arch = Instance.new("Model")
 		arch.Name = "CloudMarketArch"
+		local archColor = Color3.fromRGB(255, 180, 100)
 		for _, x in ipairs({ -8, 8 }) do
 			local pillar = Instance.new("Part")
 			pillar.Name = if x < 0 then "LeftPillar" else "RightPillar"
 			pillar.Size = Vector3.new(2, 8, 2)
 			pillar.Position = Vector3.new(x, GameConfig.World.islandTopY + 4, GameConfig.Delivery.marketZone.Z)
 			pillar.Material = Enum.Material.SmoothPlastic
-			pillar.Color = Color3.fromRGB(255, 200, 120)
+			pillar.Color = archColor
 			pillar.Anchored = true
 			pillar.CanCollide = true
 			pillar.Parent = arch
+			-- Pillar capital
+			local cap = Instance.new("Part")
+			cap.Name = "PillarCap"
+			cap.Size = Vector3.new(2.4, 0.4, 2.4)
+			cap.Position = Vector3.new(x, GameConfig.World.islandTopY + 8.2, GameConfig.Delivery.marketZone.Z)
+			cap.Material = Enum.Material.SmoothPlastic
+			cap.Color = GameConfig.Visual.woodDark
+			cap.Anchored = true
+			cap.CanCollide = true
+			cap.Parent = arch
 		end
 		local header = Instance.new("Part")
 		header.Name = "Header"
 		header.Size = Vector3.new(18, 2, 2)
 		header.Position = Vector3.new(0, GameConfig.World.islandTopY + 9, GameConfig.Delivery.marketZone.Z)
 		header.Material = Enum.Material.SmoothPlastic
-		header.Color = Color3.fromRGB(255, 200, 120)
+		header.Color = archColor
 		header.Anchored = true
 		header.CanCollide = true
 		header.Parent = arch
@@ -265,6 +293,7 @@ local function ensureMarket()
 	local marketDecor = Instance.new("Folder")
 	marketDecor.Name = "MarketDecor"
 	marketDecor.Parent = Workspace
+	-- Golden dropoff pad
 	local dropPad = Instance.new("Part")
 	dropPad.Name = "GoldenDropoffPad"
 	dropPad.Shape = Enum.PartType.Cylinder
@@ -276,10 +305,97 @@ local function ensureMarket()
 	) * CFrame.Angles(0, 0, math.rad(90))
 	dropPad.Material = Enum.Material.Neon
 	dropPad.Color = GameConfig.Visual.gold
-	dropPad.Transparency = 0.28
+	dropPad.Transparency = 0.3
 	dropPad.Anchored = true
 	dropPad.CanCollide = false
 	dropPad.Parent = marketDecor
+
+	-- Market stalls (two side stalls with roofs)
+	for _, stall in ipairs({
+		{ x = -12, color = GameConfig.Visual.blush },
+		{ x = 12, color = GameConfig.Visual.bridge[3] },
+	}) do
+		local stallModel = Instance.new("Model")
+		stallModel.Name = "MarketStall"
+		local zBase = GameConfig.Delivery.marketZone.Z
+		-- Stall counter
+		local counter = Instance.new("Part")
+		counter.Name = "Counter"
+		counter.Size = Vector3.new(6, 2, 2)
+		counter.Position = Vector3.new(stall.x, GameConfig.World.islandTopY + 1, zBase - 6)
+		counter.Material = Enum.Material.SmoothPlastic
+		counter.Color = GameConfig.Visual.wood
+		counter.Anchored = true
+		counter.CanCollide = true
+		counter.Parent = stallModel
+		-- Stall roof
+		local roof = Instance.new("Part")
+		roof.Name = "Roof"
+		roof.Size = Vector3.new(7, 0.5, 3)
+		roof.Position = Vector3.new(stall.x, GameConfig.World.islandTopY + 3.2, zBase - 6)
+		roof.Material = Enum.Material.SmoothPlastic
+		roof.Color = stall.color
+		roof.Anchored = true
+		roof.CanCollide = false
+		roof.Parent = stallModel
+		-- Stall sign
+		local ssign = Instance.new("Part")
+		ssign.Name = "StallSign"
+		ssign.Size = Vector3.new(4, 2, 0.3)
+		ssign.Position = Vector3.new(stall.x, GameConfig.World.islandTopY + 4.5, zBase - 6)
+		ssign.Material = Enum.Material.SmoothPlastic
+		ssign.Color = GameConfig.Visual.cream
+		ssign.Anchored = true
+		ssign.CanCollide = false
+		ssign.Parent = stallModel
+		local sGui = Instance.new("SurfaceGui")
+		sGui.Face = Enum.NormalId.Front
+		sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sGui.PixelsPerStud = 40
+		sGui.Parent = ssign
+		local sText = Instance.new("TextLabel")
+		sText.Size = UDim2.fromScale(1, 1)
+		sText.BackgroundTransparency = 1
+		sText.Text = "FRESH DELIVERY"
+		sText.TextColor3 = GameConfig.Visual.wood
+		sText.Font = Enum.Font.GothamBold
+		sText.TextScaled = true
+		sText.Parent = sGui
+		stallModel.Parent = marketDecor
+	end
+
+	-- Lanterns on poles (string lights feel)
+	for _, pos in ipairs({
+		Vector3.new(-6, 0, GameConfig.Delivery.marketZone.Z - 8),
+		Vector3.new(0, 0, GameConfig.Delivery.marketZone.Z - 9),
+		Vector3.new(6, 0, GameConfig.Delivery.marketZone.Z - 8),
+		Vector3.new(-6, 0, GameConfig.Delivery.marketZone.Z + 8),
+		Vector3.new(0, 0, GameConfig.Delivery.marketZone.Z + 9),
+		Vector3.new(6, 0, GameConfig.Delivery.marketZone.Z + 8),
+	}) do
+		local pole = Instance.new("Part")
+		pole.Name = "LanternPole"
+		pole.Size = Vector3.new(0.4, 5, 0.4)
+		pole.Position = Vector3.new(pos.X, GameConfig.World.islandTopY + 2.5, pos.Z)
+		pole.Material = Enum.Material.Metal
+		pole.Color = GameConfig.Visual.metalDark
+		pole.Anchored = true
+		pole.CanCollide = false
+		pole.Parent = marketDecor
+		local lantern = Instance.new("Part")
+		lantern.Name = "Lantern"
+		lantern.Shape = Enum.PartType.Ball
+		lantern.Size = Vector3.new(1.2, 1.2, 1.2)
+		lantern.Position = Vector3.new(pos.X, GameConfig.World.islandTopY + 5.5, pos.Z)
+		lantern.Material = Enum.Material.Neon
+		lantern.Color = GameConfig.Visual.gold
+		lantern.Transparency = 0.2
+		lantern.Anchored = true
+		lantern.CanCollide = false
+		lantern.Parent = marketDecor
+	end
+
+	-- Confetti cannons
 	for _, x in ipairs({ -15, 15 }) do
 		local cannon = Instance.new("Part")
 		cannon.Name = "ConfettiCannon"
@@ -321,36 +437,67 @@ local function ensureMixer()
 	end
 
 	local center = GameConfig.Delivery.mixerPosition
+	-- Metal base platform
 	part(
-		"BrassBase",
-		Vector3.new(10, 1, 8),
+		"BasePlatform",
+		Vector3.new(12, 1, 10),
 		center + Vector3.new(0, -0.5, 0),
+		GameConfig.Visual.metalDark,
+		Enum.Material.Metal,
+		nil
+	)
+	-- Wooden deck on top of base
+	part(
+		"WoodDeck",
+		Vector3.new(10, 0.6, 8),
+		center + Vector3.new(0, 0.05, 0),
 		GameConfig.Visual.wood,
 		Enum.Material.SmoothPlastic,
 		nil
 	)
+	-- Main juicer body (cylindrical column)
+	local body = part(
+		"JuicerBody",
+		Vector3.new(4, 5, 4),
+		center + Vector3.new(0, 3, 0),
+		GameConfig.Visual.metal,
+		Enum.Material.Metal,
+		Enum.PartType.Cylinder
+	)
+	-- Glass bowl (transparent juicing chamber)
 	local glass = part(
 		"JuicerBowl",
-		Vector3.new(6, 5, 6),
-		center + Vector3.new(0, 3, 0),
-		GameConfig.Visual.cloud,
-		Enum.Material.SmoothPlastic,
-		Enum.PartType.Ball
+		Vector3.new(5, 4, 5),
+		center + Vector3.new(0, 3.5, 0),
+		GameConfig.Visual.glass,
+		Enum.Material.Glass,
+		Enum.PartType.Cylinder
 	)
-	glass.Transparency = 0.38
+	glass.Transparency = 0.3
 	glass.CanCollide = false
+	-- Neon glow tube inside
 	part(
 		"GlowTube",
-		Vector3.new(1, 5, 1),
-		center + Vector3.new(0, 3, -3.2),
+		Vector3.new(1, 4, 1),
+		center + Vector3.new(0, 3.5, 0),
 		GameConfig.Visual.bridge[4],
 		Enum.Material.Neon,
-		nil
+		Enum.PartType.Cylinder
 	).CanCollide = false
+	-- Lid / cap on top
+	part(
+		"Lid",
+		Vector3.new(5.2, 0.5, 5.2),
+		center + Vector3.new(0, 5.75, 0),
+		GameConfig.Visual.metalDark,
+		Enum.Material.Metal,
+		Enum.PartType.Cylinder
+	)
+	-- Spinning gear on the front face
 	local gear = part(
 		"SpinningGear",
 		Vector3.new(3, 0.6, 3),
-		center + Vector3.new(0, 1.5, 4),
+		center + Vector3.new(0, 2, 2.6),
 		GameConfig.Visual.gold,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Cylinder
@@ -358,6 +505,17 @@ local function ensureMixer()
 	gear.CanCollide = false
 	mixerGear = gear
 
+	-- Spout / chute on the front
+	part(
+		"Spout",
+		Vector3.new(2, 1.2, 2),
+		center + Vector3.new(0, 2.5, 2.7),
+		GameConfig.Visual.metalDark,
+		Enum.Material.Metal,
+		Enum.PartType.Cylinder
+	)
+
+	-- Sign post
 	local sign = part(
 		"MixerSign",
 		Vector3.new(12, 2, 0.5),
@@ -380,12 +538,13 @@ local function ensureMixer()
 	signText.TextScaled = true
 	signText.Parent = signGui
 
+	-- Two product buttons with clear labels
 	for index, productName in ipairs({ "SkyJam", "StarCake" }) do
 		local x = if index == 1 then -4 else 4
 		local button = part(
 			productName .. "Button",
-			Vector3.new(2.5, 1, 2.5),
-			center + Vector3.new(x, 1, 0),
+			Vector3.new(2.5, 1.2, 2.5),
+			center + Vector3.new(x, 1.2, 0),
 			if index == 1 then GameConfig.Visual.gold else GameConfig.Visual.blush,
 			Enum.Material.SmoothPlastic,
 			Enum.PartType.Cylinder
@@ -405,21 +564,39 @@ local function ensureMixer()
 	mixer.Parent = Workspace
 end
 
-local function addWheel(body: Part, offsetX: number, offsetZ: number)
+local function addWheel(body: Part, offsetX: number, offsetZ: number, spin: boolean)
 	local wheel = Instance.new("Part")
 	wheel.Name = "Wheel"
-	wheel.Size = Vector3.new(1.6, 1.6, 0.6)
+	wheel.Shape = Enum.PartType.Cylinder
+	wheel.Size = Vector3.new(1.8, 0.6, 1.8)
 	wheel.CFrame = body.CFrame * CFrame.new(offsetX, -1.4, offsetZ)
-	wheel.Material = Enum.Material.SmoothPlastic
-	wheel.Color = Color3.fromRGB(60, 60, 70)
+		* CFrame.Angles(math.rad(90), 0, 0)
+	wheel.Material = Enum.Material.Metal
+	wheel.Color = GameConfig.Visual.metalDark
 	wheel.CanCollide = false
 	wheel.Anchored = false
 	wheel.Parent = cartModel
+
+	-- Hub cap for a finished wheel look
+	local hub = Instance.new("Part")
+	hub.Name = "Hub"
+	hub.Shape = Enum.PartType.Cylinder
+	hub.Size = Vector3.new(1.0, 0.62, 1.0)
+	hub.CFrame = wheel.CFrame
+	hub.Material = Enum.Material.Metal
+	hub.Color = GameConfig.Visual.gold
+	hub.CanCollide = false
+	hub.Anchored = false
+	hub.Parent = cartModel
 
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = body
 	weld.Part1 = wheel
 	weld.Parent = body
+	local hubWeld = Instance.new("WeldConstraint")
+	hubWeld.Part0 = wheel
+	hubWeld.Part1 = hub
+	hubWeld.Parent = wheel
 end
 
 local function ensureCart()
@@ -437,11 +614,62 @@ local function ensureCart()
 	body.Size = Vector3.new(6, 2, 10)
 	body.CFrame = CFrame.new(GameConfig.Delivery.cartSpawn) * CFrame.Angles(0, math.pi, 0)
 	body.Material = Enum.Material.SmoothPlastic
-	body.Color = Color3.fromRGB(160, 110, 60)
+	body.Color = Color3.fromRGB(150, 100, 55)
 	body.CanCollide = true
 	body.Anchored = false
 	body.Parent = cartModel
 	cartBody = body
+
+	-- Wooden bed floor (raised, with plank lines via a second part)
+	local bed = Instance.new("Part")
+	bed.Name = "Bed"
+	bed.Size = Vector3.new(5.6, 0.3, 9.6)
+	bed.CFrame = body.CFrame * CFrame.new(0, 1.15, 0)
+	bed.Material = Enum.Material.SmoothPlastic
+	bed.Color = GameConfig.Visual.woodDark
+	bed.CanCollide = false
+	bed.Anchored = false
+	bed.Parent = cartModel
+	local bedWeld = Instance.new("WeldConstraint")
+	bedWeld.Part0 = body
+	bedWeld.Part1 = bed
+	bedWeld.Parent = body
+
+	-- Canopy (striped fabric roof) for a real cart feel
+	local canopy = Instance.new("Part")
+	canopy.Name = "Canopy"
+	canopy.Size = Vector3.new(6.4, 0.3, 8.8)
+	canopy.CFrame = body.CFrame * CFrame.new(0, 2.4, 0)
+	canopy.Material = Enum.Material.SmoothPlastic
+	canopy.Color = GameConfig.Visual.blush
+	canopy.Transparency = 0.15
+	canopy.CanCollide = false
+	canopy.Anchored = false
+	canopy.Parent = cartModel
+	local canopyWeld = Instance.new("WeldConstraint")
+	canopyWeld.Part0 = body
+	canopyWeld.Part1 = canopy
+	canopyWeld.Parent = body
+
+	-- Canopy support poles
+	for _, pole in ipairs({
+		Vector3.new(-2.6, 0, -3.8), Vector3.new(2.6, 0, -3.8),
+		Vector3.new(-2.6, 0, 3.8), Vector3.new(2.6, 0, 3.8),
+	}) do
+		local polePart = Instance.new("Part")
+		polePart.Name = "Pole"
+		polePart.Size = Vector3.new(0.3, 1.5, 0.3)
+		polePart.CFrame = body.CFrame * CFrame.new(pole.X, 1.75, pole.Z)
+		polePart.Material = Enum.Material.Metal
+		polePart.Color = GameConfig.Visual.metal
+		polePart.CanCollide = false
+		polePart.Anchored = false
+		polePart.Parent = cartModel
+		local poleWeld = Instance.new("WeldConstraint")
+		poleWeld.Part0 = body
+		poleWeld.Part1 = polePart
+		poleWeld.Parent = body
+	end
 
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "Seat"
@@ -477,7 +705,7 @@ local function ensureCart()
 		marker.CFrame = body.CFrame * CFrame.new(position.X, 1.04, position.Z)
 		marker.Material = Enum.Material.Neon
 		marker.Color = GameConfig.Visual.gold
-		marker.Transparency = 0.45
+		marker.Transparency = 0.5
 		marker.Anchored = false
 		marker.CanCollide = false
 		marker.Massless = true
@@ -488,10 +716,10 @@ local function ensureCart()
 		markerWeld.Parent = marker
 	end
 
-	addWheel(body, -2.5, 3.5)
-	addWheel(body, 2.5, 3.5)
-	addWheel(body, -2.5, -3.5)
-	addWheel(body, 2.5, -3.5)
+	addWheel(body, -2.5, 3.5, true)
+	addWheel(body, 2.5, 3.5, true)
+	addWheel(body, -2.5, -3.5, true)
+	addWheel(body, 2.5, -3.5, true)
 
 	cartModel.PrimaryPart = body
 	cartModel.Parent = Workspace
@@ -528,12 +756,36 @@ local function spawnCartCrate(crateName: string): boolean
 	part.Name = "CartCrate_" .. crateName
 	part.Size = Vector3.new(2.5, 2.5, 2.5)
 	part.CFrame = bedSlots[slotIndex].WorldCFrame * CFrame.new(0, 1.3, 0)
-	part.Material = Enum.Material.Neon
-	part.Color = crateColor
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = GameConfig.Visual.woodDark
 	part.CanCollide = true
 	part.Anchored = false
 	part:SetAttribute("CartCrate", crateName)
 	part:SetAttribute("NoDespawn", true)
+
+	-- Wooden crate body (visual box, follows the physics crate)
+	local crateBody = Instance.new("Part")
+	crateBody.Name = "CrateBody"
+	crateBody.Size = Vector3.new(2.5, 2.5, 2.5)
+	crateBody.CFrame = CFrame.new(0, 0, 0)
+	crateBody.Material = Enum.Material.SmoothPlastic
+	crateBody.Color = GameConfig.Visual.woodDark
+	crateBody.CanCollide = false
+	crateBody.Anchored = true
+	crateBody.Massless = true
+	crateBody.Parent = part
+
+	-- Colored fruit crate insert (visible through the open top)
+	local crateInsert = Instance.new("Part")
+	crateInsert.Name = "CrateInsert"
+	crateInsert.Size = Vector3.new(2.1, 2.1, 2.1)
+	crateInsert.CFrame = CFrame.new(0, 0, 0)
+	crateInsert.Material = Enum.Material.SmoothPlastic
+	crateInsert.Color = crateColor
+	crateInsert.CanCollide = false
+	crateInsert.Anchored = true
+	crateInsert.Massless = true
+	crateInsert.Parent = part
 
 	local attachment = Instance.new("Attachment")
 	attachment.CFrame = CFrame.new(0, -1.3, 0)
