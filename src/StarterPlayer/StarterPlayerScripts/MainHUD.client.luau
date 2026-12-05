@@ -52,6 +52,12 @@ local function frame(parent: Instance, size: UDim2, pos: UDim2, bg: Color3, alph
 		local c = Instance.new("UICorner", f)
 		c.CornerRadius = UDim.new(0, radius)
 	end
+	-- Soft inner stroke for a polished, defined look
+	local s = Instance.new("UIStroke", f)
+	s.Color = Color3.new(1, 1, 1)
+	s.Thickness = 2
+	s.Transparency = 0.25
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	return f
 end
 
@@ -65,6 +71,7 @@ local function label(parent: Instance, text: string, size: UDim2, pos: UDim2, co
 	l.TextSize = fontSize
 	l.BackgroundTransparency = 1
 	l.TextXAlignment = Enum.TextXAlignment.Center
+	l.TextYAlignment = Enum.TextYAlignment.Center
 	l.TextWrapped = true
 	l.Parent = parent
 	return l
@@ -83,6 +90,19 @@ local function button(parent: Instance, text: string, size: UDim2, pos: UDim2, b
 	b.Parent = parent
 	local c = Instance.new("UICorner", b)
 	c.CornerRadius = UDim.new(0, 10)
+	-- Definition stroke + subtle shadow for depth
+	local s = Instance.new("UIStroke", b)
+	s.Color = Color3.new(0, 0, 0)
+	s.Thickness = 2
+	s.Transparency = 0.25
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	-- Highlight on hover
+	b.MouseEnter:Connect(function()
+		s.Transparency = 0.1
+	end)
+	b.MouseLeave:Connect(function()
+		s.Transparency = 0.25
+	end)
 	return b
 end
 
@@ -221,6 +241,11 @@ toastLbl.BackgroundColor3     = Color3.fromRGB(30,20,10)
 toastLbl.BackgroundTransparency = 0.2
 local tc = Instance.new("UICorner", toastLbl)
 tc.CornerRadius = UDim.new(0,10)
+local toastStroke = Instance.new("UIStroke", toastLbl)
+toastStroke.Color = Color3.fromRGB(255, 215, 110)
+toastStroke.Thickness = 2
+toastStroke.Transparency = 0.4
+toastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 toastLbl.Visible  = false
 toastLbl.ZIndex   = 30
 

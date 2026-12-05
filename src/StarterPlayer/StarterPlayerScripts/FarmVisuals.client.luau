@@ -223,6 +223,67 @@ local function spawnWaterSplash(plot: Part)
 	end
 end
 
+local function spawnHarvestSparkles(plot: Part, color: Color3)
+	for _ = 1, 14 do
+		local spark = Instance.new("Part")
+		spark.Name = "HarvestSpark"
+		spark.Shape = Enum.PartType.Ball
+		spark.Size = Vector3.new(0.3, 0.3, 0.3)
+		local angle = math.random() * math.pi * 2
+		local radius = math.random(0.5, 2)
+		spark.Position = plot.Position + Vector3.new(
+			math.cos(angle) * radius,
+			plot.Size.Y / 2 + 1.5,
+			math.sin(angle) * radius
+		)
+		spark.Material = Enum.Material.Neon
+		spark.Color = color
+		spark.Transparency = 0.2
+		spark.Anchored = true
+		spark.CanCollide = false
+		spark.Parent = Workspace
+		local target = spark.Position + Vector3.new(
+			math.cos(angle) * 2,
+			math.random(3, 7),
+			math.sin(angle) * 2
+		)
+		TweenService:Create(
+			spark,
+			TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = target, Transparency = 1, Size = Vector3.new(0.1, 0.1, 0.1) }
+		):Play()
+		Debris:AddItem(spark, 0.75)
+	end
+	-- A burst of Sparkles on the plot
+	local burst = Instance.new("Sparkles")
+	burst.Name = "HarvestBurst"
+	burst.SparkleColor = color
+	burst.Parent = plot
+	Debris:AddItem(burst, 0.6)
+end
+
+local function spawnPlantBurst(plot: Part)
+	for _ = 1, 6 do
+		local spark = Instance.new("Part")
+		spark.Name = "PlantSpark"
+		spark.Shape = Enum.PartType.Ball
+		spark.Size = Vector3.new(0.2, 0.2, 0.2)
+		spark.Position = plot.Position + Vector3.new(math.random(-1, 1), plot.Size.Y / 2 + 1, math.random(-1, 1))
+		spark.Material = Enum.Material.Neon
+		spark.Color = Color3.fromRGB(150, 255, 150)
+		spark.Transparency = 0.4
+		spark.Anchored = true
+		spark.CanCollide = false
+		spark.Parent = Workspace
+		TweenService:Create(
+			spark,
+			TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = spark.Position + Vector3.new(0, 3, 0), Transparency = 1 }
+		):Play()
+		Debris:AddItem(spark, 0.55)
+	end
+end
+
 local function updateVisual(plot: Part, cropName: string?, growth: number, watered: boolean, mutation: string)
 	local state = plotVisuals[plot]
 	if not state then
@@ -439,6 +500,7 @@ local function onPlotClick(plot: Part)
 			(remote :: RemoteEvent):FireServer(plot.Name, seed)
 		end
 		ClientAudio.Play("plant")
+		spawnPlantBurst(plot)
 		FloatingPopup.SpawnText(popupPos, "Planted!", Color3.fromRGB(150, 255, 150))
 	elseif growth < 1 then
 		local remote = ClientRemotes.Get("WaterPlant")
@@ -446,6 +508,7 @@ local function onPlotClick(plot: Part)
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
 		ClientAudio.Play("water", nil, 1.15)
+		spawnWaterSplash(plot)
 		FloatingPopup.SpawnText(popupPos, "+Speed!", Color3.fromRGB(120, 180, 255))
 	else
 		local remote = ClientRemotes.Get("HarvestPlant")
@@ -453,6 +516,7 @@ local function onPlotClick(plot: Part)
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
 		ClientAudio.Play("harvest")
+		spawnHarvestSparkles(plot, Color3.fromRGB(255, 215, 0))
 		FloatingPopup.SpawnText(popupPos, "+Coins!", Color3.fromRGB(255, 215, 0))
 	end
 end

@@ -252,6 +252,34 @@ local function ensureIsland()
 		path.Parent = decor
 	end
 
+	-- Welcome arch at the spawn plaza (wooden gate with a sign)
+	local archColor = GameConfig.Visual.wood
+	for _, x in ipairs({ -4, 4 }) do
+		buildDecorPart("WelcomePillar", Vector3.new(0.8, 6, 0.8),
+			CFrame.new(x, topY + 3, 18), archColor,
+			Enum.Material.SmoothPlastic, decor, nil, true)
+	end
+	buildDecorPart("WelcomeHeader", Vector3.new(10, 1, 1),
+		CFrame.new(0, topY + 6.5, 18), GameConfig.Visual.woodDark,
+		Enum.Material.SmoothPlastic, decor, nil, true)
+	-- Welcome sign on the header
+	local welcomeSign = buildDecorPart("WelcomeSign", Vector3.new(8, 2.2, 0.4),
+		CFrame.new(0, topY + 6.5, 18.7), GameConfig.Visual.cream,
+		Enum.Material.SmoothPlastic, decor, nil, false)
+	local wsGui = Instance.new("SurfaceGui")
+	wsGui.Face = Enum.NormalId.Front
+	wsGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	wsGui.PixelsPerStud = 40
+	wsGui.Parent = welcomeSign
+	local wsText = Instance.new("TextLabel")
+	wsText.Size = UDim2.fromScale(1, 1)
+	wsText.BackgroundTransparency = 1
+	wsText.Text = "🌿 CO-OP SKY GREENHOUSE 🌿"
+	wsText.TextColor3 = GameConfig.Visual.wood
+	wsText.Font = Enum.Font.GothamBold
+	wsText.TextScaled = true
+	wsText.Parent = wsGui
+
 	-- Decorative trees around the island edge
 	buildTree(decor, -55, -42, topY, 1.1)
 	buildTree(decor, 55, -44, topY, 1.0)
