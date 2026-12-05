@@ -20,9 +20,7 @@ local ClientAudio = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChi
 local WeatherVisuals = {}
 
 local currentEffect: string? = nil
-local rainTask: task.CancellationTask?
-local starTask: task.CancellationTask?
-local sunTask: task.CancellationTask?
+local effectTasks: { thread } = {}
 local sunModel: Model?
 local sunGlow: Part?
 local rays: Folder?
@@ -34,8 +32,14 @@ local STAR_COLORS = {
 	Color3.fromRGB(200, 230, 255),
 }
 
+local function spawnEffectTask(callback: () -> ()): thread
+	local thread = task.spawn(callback)
+	table.insert(effectTasks, thread)
+	return thread
+end
+
 -- ── Ambient butterflies (always active, wander the island) ────────────────────
-local butterflies: { [string]: { model: Model, task: task.CancellationTask, t: number, dir: number } } = {}
+local butterflies: { [string]: { model: Model, t: number, dir: number } } = {}
 
 local BUTTERFLY_COLORS = {
 	Color3.fromRGB(255, 150, 200),
@@ -55,6 +59,7 @@ local function buildButterfly(color: Color3): Model
 	body.CanCollide = false
 	body.Anchored = true
 	body.Parent = model
+	model.PrimaryPart = body
 	-- Two wings
 	for _, side in ipairs({ -1, 1 }) do
 		local wing = Instance.new("Part")
@@ -74,10 +79,11 @@ end
 local function flapWings(model: Model, phase: number)
 	-- Wing flap: rotate wings via CFrame on the two wing parts
 	local flapAngle = math.sin(phase * 8) * 0.6
+	local pivot = model:GetPivot()
 	for _, part in ipairs(model:GetChildren()) do
 		if part.Name == "Wing" and part:IsA("Part") then
 			local side = part.CFrame.X < 0 and -1 or 1
-			part.CFrame = CFrame.new(side * 0.4, 0, 0)
+			part.CFrame = pivot * CFrame.new(side * 0.4, 0, 0)
 				* CFrame.Angles(flapAngle, 0, math.rad(if side < 0 then 30 else -30))
 		end
 	end
@@ -93,11 +99,10 @@ local function spawnButterfly(id: string)
 	model.Parent = Workspace
 	local state = {
 		model = model,
-		task = nil :: task.CancellationTask?,
 		t = math.random() * 10,
 		dir = math.random() * math.pi * 2,
 	}
-	state.task = task.spawn(function()
+	task.spawn(function()
 		local speed = 6 + math.random(0, 3)
 		local radius = 20 + math.random(0, 15)
 		local centerX = math.random(-30, 30)
@@ -150,7 +155,7 @@ end
 
 -- Rain loop: spawn droplets from a wide area above the island
 local function startRain(color: Color3)
-	local cancellation = task.spawn(function()
+	return spawnEffectTask(function()
 		while true do
 			for _ = 1, 12 do
 				local x = math.random(-60, 60)
@@ -160,7 +165,6 @@ local function startRain(color: Color3)
 			task.wait(0.1)
 		end
 	end)
-	return cancellation
 end
 
 -- Starfall: glowing stars drifting down with sparkle bursts
@@ -189,7 +193,7 @@ local function spawnStar(x: number, z: number)
 end
 
 local function startStarfall()
-	local cancellation = task.spawn(function()
+	return spawnEffectTask(function()
 		while true do
 			for _ = 1, 4 do
 				spawnStar(math.random(-55, 55), math.random(-55, 55))
@@ -197,7 +201,6 @@ local function startStarfall()
 			task.wait(0.4)
 		end
 	end)
-	return cancellation
 end
 
 -- Sunny boost: a warm glowing orb high above with rotating light rays
@@ -237,29 +240,26 @@ local function startSun()
 	sun.Parent = Workspace
 
 	local rotation = 0
-	local cancellation = task.spawn(function()
+	spawnEffectTask(function()
 		while sun.Parent do
 			rotation += 8
-			rayFolder.CFrame = CFrame.Angles(0, math.rad(rotation), 0)
+			for index, ray in ipairs(rayFolder:GetChildren()) do
+				if ray:IsA("BasePart") then
+					ray.CFrame = CFrame.new(0, topY + 45, 0)
+						* CFrame.Angles(0, math.rad(rotation + index * 30), 0)
+				end
+			end
 			task.wait()
 		end
 	end)
-	return cancellation, sun, glow
+	return sun, glow
 end
 
 local function clearEffect()
-	if rainTask then
-		rainTask:Cancel()
-		rainTask = nil
+	for _, thread in ipairs(effectTasks) do
+		task.cancel(thread)
 	end
-	if starTask then
-		starTask:Cancel()
-		starTask = nil
-	end
-	if sunTask then
-		sunTask:Cancel()
-		sunTask = nil
-	end
+	table.clear(effectTasks)
 	if sunModel then
 		sunModel:Destroy()
 		sunModel = nil
@@ -273,11 +273,11 @@ local function applyEffect(weatherType: string)
 	currentEffect = weatherType
 
 	if weatherType == "BubbleRain" then
-		rainTask = startRain(RAIN_COLOR)
+		startRain(RAIN_COLOR)
 	elseif weatherType == "DoubleRain" then
 		-- Heavy double rain: two rain layers for a denser effect.
-		rainTask = startRain(RAIN_COLOR)
-		task.spawn(function()
+		startRain(RAIN_COLOR)
+		spawnEffectTask(function()
 			while currentEffect == "DoubleRain" do
 				for _ = 1, 2 do
 					local x = math.random(-60, 60)
@@ -288,9 +288,9 @@ local function applyEffect(weatherType: string)
 			end
 		end)
 	elseif weatherType == "RainbowRain" then
-		rainTask = startRain(Color3.fromRGB(255, 150, 200))
+		startRain(Color3.fromRGB(255, 150, 200))
 		-- spawn a second batch of different colors for rainbow feel
-		local cancellation = task.spawn(function()
+		spawnEffectTask(function()
 			while currentEffect == "RainbowRain" do
 				for _, color in ipairs(GameConfig.Visual.bridge) do
 					local x = math.random(-60, 60)
@@ -300,11 +300,10 @@ local function applyEffect(weatherType: string)
 				task.wait(0.3)
 			end
 		end)
-		rainTask = cancellation
 	elseif weatherType == "GalaxyRain" then
 		-- Deep space rain: dark blue/purple droplets.
-		rainTask = startRain(Color3.fromRGB(120, 100, 220))
-		task.spawn(function()
+		startRain(Color3.fromRGB(120, 100, 220))
+		spawnEffectTask(function()
 			while currentEffect == "GalaxyRain" do
 				for _, color in ipairs({ Color3.fromRGB(120,100,220), Color3.fromRGB(200,80,255), Color3.fromRGB(60,40,120) }) do
 					local x = math.random(-60, 60)
@@ -318,17 +317,17 @@ local function applyEffect(weatherType: string)
 		starTask = startStarfall()
 	elseif weatherType == "GoldenStarfall" then
 		-- Golden starfall: reuse starfall with a golden tint on the sparkle.
-		starTask = startStarfall()
+		startStarfall()
 	elseif weatherType == "SunnyBoost" then
-		sunTask, sunModel, sunGlow = startSun()
+		sunModel, sunGlow = startSun()
 	elseif weatherType == "SuperSun" then
 		-- Super sun: a bigger, brighter sun.
-		sunTask, sunModel, sunGlow = startSun()
+		sunModel, sunGlow = startSun()
 	elseif weatherType == "CosmicStorm" then
 		-- Cosmic storm: sun + stars + rain all at once.
-		sunTask, sunModel, sunGlow = startSun()
-		starTask = startStarfall()
-		rainTask = startRain(Color3.fromRGB(180, 120, 255))
+		sunModel, sunGlow = startSun()
+		startStarfall()
+		startRain(Color3.fromRGB(180, 120, 255))
 	end
 end
 

@@ -82,8 +82,8 @@ local function normalize(raw: any): PlayerData
 		data.gems = integer(raw.gems, data.gems)
 		data.totalHarvests = integer(raw.totalHarvests, data.totalHarvests)
 		data.rebirths = integer(raw.rebirths, data.rebirths)
-		data.toolLevel = math.clamp(integer(raw.toolLevel, data.toolLevel), 1, 3)
-		data.basketLevel = math.clamp(integer(raw.basketLevel, data.basketLevel), 1, 3)
+		data.toolLevel = math.clamp(integer(raw.toolLevel, data.toolLevel), 1, #GameConfig.Tools.wateringCan.tiers)
+		data.basketLevel = math.clamp(integer(raw.basketLevel, data.basketLevel), 1, #GameConfig.Tools.harvestBasket.tiers)
 		data.unlockedPlots = integer(raw.unlockedPlots, data.unlockedPlots)
 		data.firstHarvestCompleted = raw.firstHarvestCompleted == true
 

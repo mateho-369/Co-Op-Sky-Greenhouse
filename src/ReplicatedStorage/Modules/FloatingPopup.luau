@@ -65,16 +65,30 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 		TweenInfo.new(POPUP_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0) }
 	)
-	local fadeTween = TweenService:Create(
+	local fadeBackgroundTween = TweenService:Create(
 		frame,
 		TweenInfo.new(POPUP_DURATION * 0.5, Enum.EasingStyle.Quad),
-		{ BackgroundTransparency = 0.7, TextTransparency = 1 }
+		{ BackgroundTransparency = 0.7 }
+	)
+	local fadeTextTween = TweenService:Create(
+		label,
+		TweenInfo.new(POPUP_DURATION * 0.5, Enum.EasingStyle.Quad),
+		{ TextTransparency = 1 }
+	)
+	local fadeStrokeTween = TweenService:Create(
+		stroke,
+		TweenInfo.new(POPUP_DURATION * 0.5, Enum.EasingStyle.Quad),
+		{ Transparency = 1 }
 	)
 	riseTween:Play()
-	fadeTween:Play()
+	fadeBackgroundTween:Play()
+	fadeTextTween:Play()
+	fadeStrokeTween:Play()
 	task.delay(POPUP_DURATION + 0.1, function()
 		riseTween:Cancel()
-		fadeTween:Cancel()
+		fadeBackgroundTween:Cancel()
+		fadeTextTween:Cancel()
+		fadeStrokeTween:Cancel()
 		adornee:Destroy()
 		billboard:Destroy()
 	end)

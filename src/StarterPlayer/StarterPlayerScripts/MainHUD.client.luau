@@ -436,9 +436,8 @@ local function buildWorldStore(tab: string)
 	-- Item tab: show seeds + a note to visit the in-world World Store.
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(255,230,200), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🌍 World Store", UDim2.new(1,-16,1,0), UDim2.new(0,10,0,0), Color3.fromRGB(150,60,120), 20)
 	label(intro, "Buy seeds and weather tickets. Walk to the World Store in the lobby to buy weather!",
-		UDim2.new(1,-16,1,0), UDim2.new(0,38,0,0), Color3.fromRGB(120,80,40), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(120,80,40), 15)
 
 	for index, cropName in ipairs(GameConfig.CropList) do
 		local crop = GameConfig.Crops[cropName]
@@ -506,9 +505,8 @@ local function buildPetShop()
 	clearModal()
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
 	label(intro, "Buy a flying pet. It soars above you across the whole world — everyone sees it!",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(110,70,120), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(110,70,120), 15)
 
 	local activePet = playerData.activePet
 	for index, petKey in ipairs(GameConfig.PetShop) do
@@ -557,9 +555,8 @@ local function buildLand()
 	clearModal()
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
 	label(intro, "Buy land to expand the shared world. Every purchase adds a new region for everyone.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,100,70), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(60,100,70), 15)
 
 	local ownedLand = worldLand or {}
 	for index, slot in ipairs(GameConfig.LandSlots) do
@@ -602,9 +599,8 @@ local function buildConsumables()
 	clearModal()
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,210), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
 	label(intro, "Buy and use instantly. Cooldowns apply after each use.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(120,80,30), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(120,80,30), 15)
 
 	for index, item in ipairs(GameConfig.Consumables.items) do
 		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,245,220), 0, 10)
@@ -636,9 +632,8 @@ local function buildWeatherShop()
 	clearModal()
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(220,240,255), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,80,150), 20)
 	label(intro, "Buy a ticket, then activate it here. You must be at the World Store to buy.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,80,120), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(60,80,120), 15)
 
 	for index, item in ipairs(GameConfig.GetWeatherShopList()) do
 		local row = frame(scrollFrame, UDim2.new(1,0,0,86), UDim2.new(0,0,0,0), Color3.fromRGB(235,245,255), 0, 10)
@@ -681,9 +676,8 @@ local function buildTrade()
 
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(220,245,245), 0, 12)
 	intro.LayoutOrder = 0
-	label(intro, "🤝 Trade", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(20,90,110), 20)
 	label(intro, "Walk to a Trade Post, then trade coins with a nearby player.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(60,90,100), 15)
+		UDim2.new(1,-24,1,0), UDim2.new(0,12,0,0), Color3.fromRGB(60,90,100), 15)
 
 	if tradeState.hasRequest then
 		local reqRow = frame(scrollFrame, UDim2.new(1,0,0,72), UDim2.new(0,0,0,0), Color3.fromRGB(255,220,180), 0, 12)

@@ -30,6 +30,24 @@ local plots: { [string]: PlotState } = {}
 local lastSync: { [string]: number } = {}
 local lastWeatherType = "None"
 local initialized = false
+local playerBuffs: { [Player]: { doublePayout: number?, luckBoost: number?, harvestFever: number? } } = {}
+local consumableCooldowns: { [Player]: { [string]: number } } = {}
+
+local function getPlayerCoinMultiplier(player: Player): number
+	local b = playerBuffs[player]
+	if not b then return 1 end
+	local now = Workspace:GetServerTimeNow()
+	local mult = 1
+	if b.doublePayout and b.doublePayout > now then mult *= 2 end
+	if b.harvestFever and b.harvestFever > now then mult *= 3 end
+	return mult
+end
+
+local function hasLuckBoost(player: Player): boolean
+	local b = playerBuffs[player]
+	if not b or not b.luckBoost then return false end
+	return b.luckBoost > Workspace:GetServerTimeNow()
+end
 
 local function notify(player: Player?, message: string, kind: string)
 	local event = RemoteManager.GetEvent("Notify")
@@ -347,32 +365,7 @@ local function ensureIsland()
 	cozyAtmosphere.Color = Color3.fromRGB(205, 225, 255)
 	cozyAtmosphere.Decay = Color3.fromRGB(255, 232, 210)
 
-	-- Warm directional "sun" light for realistic shadows and warmth
-	local sun = Lighting:FindFirstChild("CozySun")
-	if not sun or not sun:IsA("DirectionalLight") then
-		if sun then sun:Destroy() end
-		sun = Instance.new("DirectionalLight")
-		sun.Name = "CozySun"
-		sun.Parent = Lighting
-	end
-	local cozySun = sun :: DirectionalLight
-	cozySun.Brightness = 1.4
-	cozySun.Color = Color3.fromRGB(255, 240, 215)
-	cozySun.Shadows = true
-	cozySun.LightDirection = Vector3.new(-0.4, -1, -0.6)
-
-	-- Soft fill light to lift shadows
-	local fill = Lighting:FindFirstChild("CozyFill")
-	if not fill or not fill:IsA("PointLight") then
-		if fill then fill:Destroy() end
-		fill = Instance.new("PointLight")
-		fill.Name = "CozyFill"
-		fill.Parent = Lighting
-	end
-	local cozyFill = fill :: PointLight
-	cozyFill.Brightness = 0.6
-	cozyFill.Range = 120
-	cozyFill.Color = Color3.fromRGB(200, 220, 255)
+	Lighting.GlobalShadows = true
 
 	-- Move or create the SpawnLocation on top of the island
 	local spawn = Workspace:FindFirstChild("SpawnLocation")
@@ -901,13 +894,6 @@ local function applyStarfall()
 end
 
 -- ── Consumable effects ──────────────────────────────────────────────────────
--- Time-based per-player buffs (coin multipliers + luck) and world-wide instant
--- effects. Buffs are stored in memory only (session state), so there is no
--- persistence or data-loss risk. Expired buffs are cleaned up in the heartbeat.
-local playerBuffs: { [Player]: { doublePayout: number?, luckBoost: number?, harvestFever: number? } } = {}
--- Per-player consumable cooldowns (memory only).
-local consumableCooldowns: { [Player]: { [string]: number } } = {}
-
 local function applyInstantGrow()
 	for _, plot in pairs(plots) do
 		if plot.crop and plot.growth < 1 and plot.part.Parent then
@@ -940,28 +926,13 @@ local function applyPlayerBuff(player: Player, effect: string, duration: number)
 	elseif effect == "harvestFever" then b.harvestFever = Workspace:GetServerTimeNow() + duration end
 end
 
-local function getPlayerCoinMultiplier(player: Player): number
-	local b = playerBuffs[player]
-	if not b then return 1 end
-	local now = Workspace:GetServerTimeNow()
-	local mult = 1
-	if b.doublePayout and b.doublePayout > now then mult *= 2 end
-	if b.harvestFever and b.harvestFever > now then mult *= 3 end
-	return mult
-end
-
-local function hasLuckBoost(player: Player): boolean
-	local b = playerBuffs[player]
-	if not b or not b.luckBoost then return false end
-	return b.luckBoost > Workspace:GetServerTimeNow()
-end
-
 local function clearExpiredBuffs()
 	local now = Workspace:GetServerTimeNow()
 	for player, b in pairs(playerBuffs) do
-		if (b.doublePayout and b.doublePayout <= now)
-			or (b.luckBoost and b.luckBoost <= now)
-			or (b.harvestFever and b.harvestFever <= now) then
+		if b.doublePayout and b.doublePayout <= now then b.doublePayout = nil end
+		if b.luckBoost and b.luckBoost <= now then b.luckBoost = nil end
+		if b.harvestFever and b.harvestFever <= now then b.harvestFever = nil end
+		if not b.doublePayout and not b.luckBoost and not b.harvestFever then
 			playerBuffs[player] = nil
 		end
 	end

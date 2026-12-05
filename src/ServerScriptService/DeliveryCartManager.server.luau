@@ -1047,6 +1047,13 @@ local function cashout()
 	end
 	cartCrates = {}
 	occupiedSlots = {}
+	if cartModel and cartModel.Parent and cartBody and cartBody.Parent then
+		cartModel:PivotTo(
+			CFrame.new(GameConfig.Delivery.cartSpawn) * CFrame.Angles(0, math.pi, 0)
+		)
+		cartBody.AssemblyLinearVelocity = Vector3.zero
+		cartBody.AssemblyAngularVelocity = Vector3.zero
+	end
 	updateCartState()
 	spawnFireworks()
 	task.spawn(function()

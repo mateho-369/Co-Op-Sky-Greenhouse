@@ -37,7 +37,7 @@ local function decorPart(
 	parent: Instance,
 	name: string,
 	size: Vector3,
-	cframe: CFrame,
+	cframe: CFrame | Vector3,
 	color: Color3,
 	material: Enum.Material,
 	canCollide: boolean,
@@ -46,7 +46,7 @@ local function decorPart(
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
-	p.CFrame = cframe
+	p.CFrame = if typeof(cframe) == "Vector3" then CFrame.new(cframe) else cframe
 	p.Color = color
 	p.Material = material
 	if shape then p.Shape = shape end
@@ -121,8 +121,8 @@ local function buildLobby()
 
 	-- Decorative trees and bushes in the lobby for a lived-in room feel
 	for _, treePos in ipairs({
-		Vector3.new(-32, 0, -110), Vector3.new(32, 0, -110),
-		Vector3.new(-32, 0, -120), Vector3.new(32, 0, -120),
+		Vector3.new(-32, 0, 0), Vector3.new(32, 0, 0),
+		Vector3.new(-32, 0, -10), Vector3.new(32, 0, -10),
 	}) do
 		decorPart(lobby, "LobbyTreeTrunk", Vector3.new(1.4, 6, 1.4),
 			CFrame.new(cfg.lobbyCenter.X + treePos.X, topY + 3, cfg.lobbyCenter.Z + treePos.Z),
@@ -136,9 +136,9 @@ local function buildLobby()
 
 	-- Bushes around the lobby edges for greenery
 	for index, pos in ipairs({
-		Vector3.new(-30, 0, -96), Vector3.new(30, 0, -96),
-		Vector3.new(-34, 0, -110), Vector3.new(34, 0, -110),
-		Vector3.new(-30, 0, -124), Vector3.new(30, 0, -124),
+		Vector3.new(-30, 0, 14), Vector3.new(30, 0, 14),
+		Vector3.new(-34, 0, 0), Vector3.new(34, 0, 0),
+		Vector3.new(-30, 0, -14), Vector3.new(30, 0, -14),
 	}) do
 		decorPart(lobby, "LobbyBush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 0.8, cfg.lobbyCenter.Z + pos.Z),
@@ -153,7 +153,7 @@ local function buildLobby()
 	}
 	for index = 1, 18 do
 		local fx = math.random(-30, 30)
-		local fz = math.random(-120, -96)
+		local fz = math.random(-12, 12)
 		decorPart(lobby, "LobbyFlower" .. tostring(index), Vector3.new(0.5, 0.5, 0.5),
 			CFrame.new(cfg.lobbyCenter.X + fx, topY + 0.3, cfg.lobbyCenter.Z + fz),
 			flowerColors[math.random(1, #flowerColors)], Enum.Material.Neon, false, Enum.PartType.Ball)
@@ -161,10 +161,10 @@ local function buildLobby()
 
 	-- Lanterns along the lobby for warm ambient light (a lot of lights)
 	for index, pos in ipairs({
-		Vector3.new(-18, 0, -100), Vector3.new(18, 0, -100),
-		Vector3.new(-18, 0, -110), Vector3.new(18, 0, -110),
-		Vector3.new(-18, 0, -120), Vector3.new(18, 0, -120),
-		Vector3.new(0, 0, -118),
+		Vector3.new(-18, 0, 10), Vector3.new(18, 0, 10),
+		Vector3.new(-18, 0, 0), Vector3.new(18, 0, 0),
+		Vector3.new(-18, 0, -10), Vector3.new(18, 0, -10),
+		Vector3.new(0, 0, -8),
 	}) do
 		decorPart(lobby, "LobbyPost" .. tostring(index), Vector3.new(0.3, 3, 0.3),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 1.5, cfg.lobbyCenter.Z + pos.Z),
@@ -176,8 +176,8 @@ local function buildLobby()
 
 	-- Cloud supports under the lobby
 	for index, pos in ipairs({
-		Vector3.new(-30, 0, -110), Vector3.new(30, 0, -110),
-		Vector3.new(-30, 0, -120), Vector3.new(30, 0, -120), Vector3.new(0, 0, -130),
+		Vector3.new(-30, 0, 0), Vector3.new(30, 0, 0),
+		Vector3.new(-30, 0, -10), Vector3.new(30, 0, -10), Vector3.new(0, 0, -20),
 	}) do
 		decorPart(lobby, "LobbyCloud" .. tostring(index), Vector3.new(20, 10, 16),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY - 8, cfg.lobbyCenter.Z + pos.Z),

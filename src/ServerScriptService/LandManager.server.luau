@@ -64,19 +64,19 @@ end
 -- Connect a path of parts from the island edge toward the new region center.
 local function buildPath(region: Model, slot: any)
 	local center = slot.center
-	local length = (center - Vector3.new(0, center.Y, 0)).Magnitude
-	local steps = math.max(3, math.floor(length / 8))
-	for index = 1, steps do
-		-- Walk from the island center outward to the region center.
-		local t = index / steps
-		local pathPos = Vector3.new(0, center.Y, 0) * (1 - t) + center * t
-		pathPos = Vector3.new(pathPos.X, center.Y + 0.15, pathPos.Z)
-		decorPart(region, "Path" .. tostring(index),
-			Vector3.new(4, 0.3, 4),
-			CFrame.new(pathPos),
-			if index % 2 == 0 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone,
-			Enum.Material.SmoothPlastic, true)
-	end
+	local islandTopY = GameConfig.World.islandTopY
+	local start = Vector3.new(0, islandTopY, 0)
+	local finish = Vector3.new(center.X, islandTopY, center.Z)
+	local offset = finish - start
+	decorPart(
+		region,
+		"ConnectingPath",
+		Vector3.new(6, 0.3, offset.Magnitude + 2),
+		CFrame.lookAt((start + finish) / 2 + Vector3.new(0, 0.15, 0), finish),
+		GameConfig.Visual.stone,
+		Enum.Material.SmoothPlastic,
+		true
+	)
 end
 
 -- Build a single land region: platform + path + decor.
@@ -86,6 +86,7 @@ local function buildRegion(slot: any)
 	end
 	local region = Instance.new("Model")
 	region.Name = "LandRegion_" .. slot.id
+	local topY = slot.center.Y + slot.size.Y / 2
 
 	-- Main platform.
 	local platform = Instance.new("Part")
@@ -108,7 +109,7 @@ local function buildRegion(slot: any)
 		local z = math.sin(angle) * radius
 		decorPart(region, "Border" .. tostring(index),
 			Vector3.new(3, 1.4, 3),
-			CFrame.new(slot.center.X + x, slot.center.Y + 0.7, slot.center.Z + z),
+			CFrame.new(slot.center.X + x, topY + 0.7, slot.center.Z + z),
 			if index % 3 == 0 then GameConfig.Visual.stoneDark else GameConfig.Visual.stone,
 			Enum.Material.SmoothPlastic, true)
 	end
@@ -122,11 +123,11 @@ local function buildRegion(slot: any)
 		local tx = math.random(-halfX + 6, halfX - 6)
 		local tz = math.random(-halfZ + 6, halfZ - 6)
 		decorPart(region, "TreeTrunk" .. tostring(index), Vector3.new(1.4, 6, 1.4),
-			CFrame.new(slot.center.X + tx, slot.center.Y + 3, slot.center.Z + tz),
+			CFrame.new(slot.center.X + tx, topY + 3, slot.center.Z + tz),
 			GameConfig.Visual.bark, Enum.Material.SmoothPlastic, true)
 		for _, off in ipairs({ Vector3.new(0, 4, 0), Vector3.new(2, 3.5, 0), Vector3.new(-2, 3.5, 0) }) do
 			decorPart(region, "Canopy" .. tostring(index), Vector3.new(3, 3, 3),
-				CFrame.new(slot.center.X + tx + off.X, slot.center.Y + 5 + off.Y, slot.center.Z + tz),
+				CFrame.new(slot.center.X + tx + off.X, topY + 5 + off.Y, slot.center.Z + tz),
 				GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 		end
 	end
@@ -136,16 +137,16 @@ local function buildRegion(slot: any)
 		local bx = math.random(-halfX + 5, halfX - 5)
 		local bz = math.random(-halfZ + 5, halfZ - 5)
 		decorPart(region, "Bush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
-			CFrame.new(slot.center.X + bx, slot.center.Y + 0.8, slot.center.Z + bz),
+			CFrame.new(slot.center.X + bx, topY + 0.8, slot.center.Z + bz),
 			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 	end
 
 	-- A small sign so players know the region name.
 	local signPost = decorPart(region, "SignPost", Vector3.new(0.4, 3, 0.4),
-		CFrame.new(slot.center.X, slot.center.Y + 1.5, slot.center.Z + halfZ - 1),
+		CFrame.new(slot.center.X, topY + 1.5, slot.center.Z + halfZ - 1),
 		GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true)
 	local signTop = decorPart(region, "SignTop", Vector3.new(4, 1.4, 0.4),
-		CFrame.new(slot.center.X, slot.center.Y + 3.4, slot.center.Z + halfZ - 1),
+		CFrame.new(slot.center.X, topY + 3.4, slot.center.Z + halfZ - 1),
 		GameConfig.Visual.wood, Enum.Material.SmoothPlastic, false)
 
 	region.Parent = Workspace

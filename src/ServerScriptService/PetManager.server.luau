@@ -59,7 +59,6 @@ local function buildPetModel(petKey: string): (Model, { Part })
 	local petType = GameConfig.GetPetType(petKey)
 	local model = Instance.new("Model")
 	model.Name = "Pet_" .. petKey
-	model.Parent = Workspace
 
 	local bodySize = petType.bodySize
 	local body = Instance.new("Part")
@@ -71,6 +70,7 @@ local function buildPetModel(petKey: string): (Model, { Part })
 	body.Anchored = true
 	body.CanCollide = false
 	body.Parent = model
+	model.PrimaryPart = body
 
 	local head = Instance.new("Part")
 	head.Name = "Head"
@@ -80,7 +80,7 @@ local function buildPetModel(petKey: string): (Model, { Part })
 	head.Color = petType.bodyColor
 	head.Anchored = true
 	head.CanCollide = false
-	head.Position = Vector3.new(0, bodySize * 0.5, -bodySize * 1.1)
+	head.CFrame = CFrame.new(0, bodySize * 0.5, -bodySize * 1.1)
 	head.Parent = model
 
 	-- Two wings (left/right) that flap.
@@ -94,10 +94,8 @@ local function buildPetModel(petKey: string): (Model, { Part })
 		wing.Color = petType.wingColor
 		wing.Anchored = true
 		wing.CanCollide = false
-		wing.CFrame = CFrame.new(
-			Vector3.new(side * (bodySize + wingSize * 0.3), bodySize * 0.4, 0),
-			0, 0, 0
-		) * CFrame.Angles(0, 0, side * math.rad(30))
+		wing.CFrame = CFrame.new(side * (bodySize + wingSize * 0.3), bodySize * 0.4, 0)
+			* CFrame.Angles(0, 0, side * math.rad(30))
 		wing.Parent = model
 		table.insert(wings, wing)
 	end
@@ -111,9 +109,10 @@ local function buildPetModel(petKey: string): (Model, { Part })
 	tail.Color = petType.wingColor
 	tail.Anchored = true
 	tail.CanCollide = false
-	tail.Position = Vector3.new(0, bodySize * 0.2, bodySize * 1.4)
+	tail.CFrame = CFrame.new(0, bodySize * 0.2, bodySize * 1.4)
 	tail.Parent = model
 
+	model.Parent = Workspace
 	return model, wings
 end
 
@@ -178,10 +177,9 @@ local function onHeartbeat(dt: number)
 				local side = index == 1 and 1 or -1
 				local rest = side * math.rad(30)
 				local wingAngle = rest + side * flap * math.rad(45)
-				wing.CFrame = CFrame.new(
-					Vector3.new(side * (petType.bodySize + petType.wingSize * 0.3), petType.bodySize * 0.4, 0),
-					0, 0, 0
-				) * CFrame.Angles(0, 0, wingAngle)
+				wing.CFrame = pet.model:GetPivot()
+					* CFrame.new(side * (petType.bodySize + petType.wingSize * 0.3), petType.bodySize * 0.4, 0)
+					* CFrame.Angles(0, 0, wingAngle)
 			end
 		end
 	end
@@ -272,6 +270,21 @@ local function onPlayerRemoving(player: Player)
 	end
 end
 
+local function restoreActivePet(player: Player)
+	task.spawn(function()
+		local deadline = os.clock() + 15
+		local data = DataManager.GetData(player)
+		while not data and player.Parent == Players and os.clock() < deadline do
+			task.wait(0.1)
+			data = DataManager.GetData(player)
+		end
+		if not data or player.Parent ~= Players or not data.activePet or pets[player] then
+			return
+		end
+		spawnPet(player, data.activePet)
+	end)
+end
+
 function PetManager.Init()
 	if initialized then
 		return
@@ -292,17 +305,11 @@ function PetManager.Init()
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	RunService.Heartbeat:Connect(onHeartbeat)
 
-	-- Summon pets for players who already have an active pet on join.
-	Players.PlayerAdded:Connect(function(player)
-		local active = DataManager.GetActivePet(player)
-		if active then
-			task.delay(2, function()
-				if player.Parent == Players and not pets[player] then
-					spawnPet(player, active)
-				end
-			end)
-		end
-	end)
+	-- Wait for profile loading before restoring pets, including late script starts.
+	Players.PlayerAdded:Connect(restoreActivePet)
+	for _, player in ipairs(Players:GetPlayers()) do
+		restoreActivePet(player)
+	end
 
 	print("[CoOp] PetManager: flying pets ready")
 end
