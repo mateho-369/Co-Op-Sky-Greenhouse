@@ -598,6 +598,40 @@ local function ensureGreenhouseRoof()
 		post.CanCollide = true
 		post.Parent = roof
 	end
+
+	-- Garden picket fence around the plot grid (low, decorative, real garden feel)
+	local fenceY = topY + 0.6
+	local halfX = gridSpanX / 2 + 1.5
+	local halfZ = gridSpanZ / 2 + 1.5
+	-- Fence along the X edges (front/back)
+	for sideZ in ipairs({ -1, 1 }) do
+		for i = -8, 8 do
+			local picket = Instance.new("Part")
+			picket.Name = "Picket"
+			picket.Size = Vector3.new(0.5, 1.6, 0.5)
+			picket.Position = gridCenter + Vector3.new(i * 2, fenceY, sideZ * halfZ)
+			picket.Material = Enum.Material.SmoothPlastic
+			picket.Color = if (i + 8) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.woodDark
+			picket.Anchored = true
+			picket.CanCollide = true
+			picket.Parent = roof
+		end
+	end
+	-- Fence along the Z edges (left/right)
+	for sideX in ipairs({ -1, 1 }) do
+		for i = -2, 2 do
+			local picket = Instance.new("Part")
+			picket.Name = "Picket"
+			picket.Size = Vector3.new(0.5, 1.6, 0.5)
+			picket.Position = gridCenter + Vector3.new(sideX * halfX, fenceY, i * 2)
+			picket.Material = Enum.Material.SmoothPlastic
+			picket.Color = if (i + 2) % 2 == 0 then GameConfig.Visual.wood else GameConfig.Visual.woodDark
+			picket.Anchored = true
+			picket.CanCollide = true
+			picket.Parent = roof
+		end
+	end
+
 	roof.Parent = Workspace
 end
 

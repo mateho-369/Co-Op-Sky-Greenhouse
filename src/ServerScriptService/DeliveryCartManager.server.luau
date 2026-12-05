@@ -967,7 +967,7 @@ local function spawnFireworks()
 	if not marketZone then
 		return
 	end
-	for _ = 1, 5 do
+	for _ = 1, 7 do
 		task.spawn(function()
 			local part = Instance.new("Part")
 			part.Size = Vector3.new(1, 1, 1)
@@ -976,15 +976,18 @@ local function spawnFireworks()
 			part.Anchored = true
 			part.CanCollide = false
 			local emitter = Instance.new("ParticleEmitter")
-			emitter.Rate = 40
-			emitter.Lifetime = NumberRange.new(1, 2)
-			emitter.Speed = NumberRange.new(4, 10)
-			emitter.Size = NumberSequence.new(0.2, 0.6)
-			emitter.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120))
+			emitter.Rate = 60
+			emitter.Lifetime = NumberRange.new(1.2, 2.2)
+			emitter.Speed = NumberRange.new(4, 12)
+			emitter.Size = NumberSequence.new(0.2, 0.7)
+			-- Rainbow multi-color burst for a vibrant celebration
+			emitter.Color = ColorSequence.new(table.unpack(GameConfig.Visual.bridge))
 			emitter.Transparency = NumberSequence.new(0, 1)
+			emitter.Shape = Enum.ParticleEmitterShape.Sphere
+			emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 			emitter.Parent = part
 			part.Parent = Workspace
-			task.wait(2.5)
+			task.wait(2.8)
 			emitter:Destroy()
 			part:Destroy()
 		end)

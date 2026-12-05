@@ -34,10 +34,20 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 	billboard.StudsOffsetWorldSpace = Vector3.zero
 	billboard.Parent = Workspace
 
+	-- Background frame for readability against any backdrop
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
-	frame.BackgroundTransparency = 1
+	frame.BackgroundColor3 = Color3.fromRGB(20, 16, 10)
+	frame.BackgroundTransparency = 0.25
+	frame.BorderSizePixel = 0
 	frame.Parent = billboard
+	local corner = Instance.new("UICorner", frame)
+	corner.CornerRadius = UDim.new(0, 8)
+	local stroke = Instance.new("UIStroke", frame)
+	stroke.Color = color
+	stroke.Thickness = 2
+	stroke.Transparency = 0.6
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 	local label = Instance.new("TextLabel")
 	label.Text = text
@@ -45,6 +55,8 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = Enum.Font.GothamBold
 	label.TextColor3 = color
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.TextYAlignment = Enum.TextYAlignment.Center
 	label.BackgroundTransparency = 1
 	label.Parent = frame
 
@@ -54,9 +66,9 @@ local function spawnPopup(worldPosition: Vector3, text: string, color: Color3, s
 		{ StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0) }
 	)
 	local fadeTween = TweenService:Create(
-		label,
+		frame,
 		TweenInfo.new(POPUP_DURATION * 0.5, Enum.EasingStyle.Quad),
-		{ TextTransparency = 1 }
+		{ BackgroundTransparency = 0.7, TextTransparency = 1 }
 	)
 	riseTween:Play()
 	fadeTween:Play()
