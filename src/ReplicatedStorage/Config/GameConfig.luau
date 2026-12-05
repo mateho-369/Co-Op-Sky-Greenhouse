@@ -418,6 +418,145 @@ function GameConfig.GetConsumable(key: string): (table?)
 	return nil
 end
 
+-- ── Pets ────────────────────────────────────────────────────────────────────
+-- Flying companion pets. Each pet is a server-owned model in Workspace, so
+-- every client sees it (multiplayer). Pets fly around the world following
+-- their owner — they can soar across the lobby, over the bridge, and around
+-- the whole island (fly to any part of the world).
+GameConfig.PetTypes = {
+	dragon = {
+		name = "Sky Dragon",
+		bodyColor = Color3.fromRGB(220, 70, 60),
+		wingColor = Color3.fromRGB(120, 40, 30),
+		wingSize = 7,
+		bodySize = 3,
+		flightSpeed = 22,
+		flightHeight = 16,
+		orbitRadius = 9,
+		cost = 2500,
+	},
+	drake = {
+		name = "Night Drake",
+		bodyColor = Color3.fromRGB(90, 70, 140),
+		wingColor = Color3.fromRGB(50, 35, 80),
+		wingSize = 6,
+		bodySize = 2.5,
+		flightSpeed = 26,
+		flightHeight = 14,
+		orbitRadius = 8,
+		cost = 1800,
+	},
+	griffin = {
+		name = "Golden Griffin",
+		bodyColor = Color3.fromRGB(230, 190, 90),
+		wingColor = Color3.fromRGB(180, 140, 50),
+		wingSize = 8,
+		bodySize = 3,
+		flightSpeed = 24,
+		flightHeight = 15,
+		orbitRadius = 10,
+		cost = 3500,
+	},
+	phoenix = {
+		name = "Phoenix",
+		bodyColor = Color3.fromRGB(255, 130, 40),
+		wingColor = Color3.fromRGB(255, 90, 20),
+		wingSize = 7,
+		bodySize = 3,
+		flightSpeed = 28,
+		flightHeight = 17,
+		orbitRadius = 9,
+		cost = 5000,
+	},
+	fairy = {
+		name = "Sky Fairy",
+		bodyColor = Color3.fromRGB(220, 150, 240),
+		wingColor = Color3.fromRGB(170, 110, 210),
+		wingSize = 5,
+		bodySize = 2,
+		flightSpeed = 30,
+		flightHeight = 12,
+		orbitRadius = 7,
+		cost = 1200,
+	},
+}
+
+-- Ordered list of pets for the shop UI (cheapest -> most expensive).
+GameConfig.PetShop = { "fairy", "drake", "dragon", "griffin", "phoenix" }
+
+-- Look up a pet type by key.
+function GameConfig.GetPetType(key: string): (table?)
+	return GameConfig.PetTypes[key]
+end
+
+-- ── Land expansion ─────────────────────────────────────────────────────────
+-- Buyable land slots. Each purchase adds a new region to the shared world
+-- (a platform with decor + a connecting path), expanding the world for
+-- everyone. Ownership is tracked globally (world data store), not per
+-- player, so any purchase benefits the whole shared world. Slots are
+-- positioned around the island edges; buying one builds that region.
+-- Each slot: id, label, description, region center, platform size, price.
+GameConfig.LandSlots = {
+	{
+		id = "east1",
+		label = "East Meadow",
+		description = "A lush meadow east of the island with extra growing space.",
+		center = Vector3.new(95, 48, 0),
+		size = Vector3.new(40, 6, 40),
+		price = 800,
+	},
+	{
+		id = "west1",
+		label = "West Meadow",
+		description = "A quiet meadow west of the island with extra growing space.",
+		center = Vector3.new(-95, 48, 0),
+		size = Vector3.new(40, 6, 40),
+		price = 800,
+	},
+	{
+		id = "south1",
+		label = "South Grove",
+		description = "A wooded grove south of the island near the Cloud Market.",
+		center = Vector3.new(0, 48, 98),
+		size = Vector3.new(44, 6, 40),
+		price = 1000,
+	},
+	{
+		id = "se1",
+		label = "Southeast Highlands",
+		description = "Highlands to the southeast with open farming land.",
+		center = Vector3.new(74, 48, 74),
+		size = Vector3.new(36, 6, 36),
+		price = 1400,
+	},
+	{
+		id = "sw1",
+		label = "Southwest Highlands",
+		description = "Highlands to the southwest with open farming land.",
+		center = Vector3.new(-74, 48, 74),
+		size = Vector3.new(36, 6, 36),
+		price = 1400,
+	},
+	{
+		id = "far_east",
+		label = "Far East Sanctuary",
+		description = "A distant sanctuary reachable across the eastern bridge.",
+		center = Vector3.new(145, 48, 0),
+		size = Vector3.new(34, 6, 34),
+		price = 2500,
+	},
+}
+
+-- Look up a land slot by id.
+function GameConfig.GetLandSlot(id: string): (table?)
+	for _, slot in ipairs(GameConfig.LandSlots) do
+		if slot.id == id then
+			return slot
+		end
+	end
+	return nil
+end
+
 -- Economy and progression.
 GameConfig.Economy = {
 	startCoins = 50, -- every new player's starting balance

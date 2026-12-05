@@ -45,6 +45,12 @@
       },
       "TradeManager": {
         "$path": "src/ServerScriptService/TradeManager.server.luau"
+      },
+      "PetManager": {
+        "$path": "src/ServerScriptService/PetManager.server.luau"
+      },
+      "LandManager": {
+        "$path": "src/ServerScriptService/LandManager.server.luau"
       }
     },
     "StarterPlayer": {

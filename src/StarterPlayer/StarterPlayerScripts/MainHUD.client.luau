@@ -22,12 +22,16 @@ type HUDData = {
 	toolLevel: number, basketLevel: number,
 	firstHarvestCompleted: boolean,
 	weatherTickets: { [string]: number },
+	pets: { [string]: boolean },
+	activePet: string?,
 }
 local playerData: HUDData = {
 	coins = 0, gems = 0, rebirths = 0,
 	toolLevel = 1, basketLevel = 1,
 	firstHarvestCompleted = false,
 	weatherTickets = {},
+	pets = {},
+	activePet = nil,
 }
 local shopStock: { [string]: number } = {}
 local nextRestockAt    = 0
@@ -41,6 +45,7 @@ local toastTween: Tween? = nil
 local toastGeneration = 0
 -- Multiplayer room + trading state
 local worldPlayers: { any } = {}
+local worldLand: { string } = {} -- owned land slot ids (synced from server)
 local tradeState: {
 	partnerName: string?,
 	partnerUserId: number?,
@@ -173,12 +178,13 @@ local botBar = frame(gui,
 	UDim2.new(0, 0, 1, -64),   -- anchored to very bottom of screen
 	Color3.fromRGB(30, 20, 10), 0.25, 0)
 
-local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.155,0,0,62), UDim2.new(0.00, 0, 0, 1), Color3.fromRGB(80,180,80))
-local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.155,0,0,62), UDim2.new(0.17, 0, 0, 1), Color3.fromRGB(220,140,40))
-local teamBtn   = button(botBar, "👥 Team",         UDim2.new(0.155,0,0,62), UDim2.new(0.34, 0, 0, 1), Color3.fromRGB(140,100,220))
-local worldBtn  = button(botBar, "🌍 World Store",  UDim2.new(0.155,0,0,62), UDim2.new(0.51, 0, 0, 1), Color3.fromRGB(220,120,200))
-local tradeBtn  = button(botBar, "🤝 Trade",        UDim2.new(0.155,0,0,62), UDim2.new(0.68, 0, 0, 1), Color3.fromRGB(100,200,220))
-local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.155,0,0,62), UDim2.new(0.85, 0, 0, 1), Color3.fromRGB(80,140,220))
+local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.140,0,0,62), UDim2.new(0.00, 0, 0, 1), Color3.fromRGB(80,180,80))
+local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.140,0,0,62), UDim2.new(0.145,0, 0, 1), Color3.fromRGB(220,140,40))
+local teamBtn   = button(botBar, "👥 Team",         UDim2.new(0.140,0,0,62), UDim2.new(0.29, 0, 0, 1), Color3.fromRGB(140,100,220))
+local petBtn    = button(botBar, "🐉 Pet",         UDim2.new(0.140,0,0,62), UDim2.new(0.435,0,0, 1), Color3.fromRGB(180,90,180))
+local worldBtn  = button(botBar, "🌍 Store",        UDim2.new(0.140,0,0,62), UDim2.new(0.58, 0, 0, 1), Color3.fromRGB(220,120,200))
+local tradeBtn  = button(botBar, "🤝 Trade",        UDim2.new(0.140,0,0,62), UDim2.new(0.725,0,0, 1), Color3.fromRGB(100,200,220))
+local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.140,0,0,62), UDim2.new(0.87, 0, 0, 1), Color3.fromRGB(80,140,220))
 
 -- ── Modal overlay ────────────────────────────────────────────────────────────
 
@@ -419,6 +425,14 @@ local function buildWorldStore(tab: string)
 		buildConsumables()
 		return
 	end
+	if tab == "petshop" then
+		buildPetShop()
+		return
+	end
+	if tab == "land" then
+		buildLand()
+		return
+	end
 	-- Item tab: show seeds + a note to visit the in-world World Store.
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(255,230,200), 0, 12)
 	intro.LayoutOrder = 0
@@ -463,6 +477,124 @@ local function buildWorldStore(tab: string)
 	consumablesBtn.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
 		buildConsumables()
+	end)
+
+	local petRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
+	petRow.LayoutOrder = #GameConfig.CropList + 4
+	label(petRow, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	label(petRow, "Buy flying pets that soar with you across the whole world.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(110,70,120), 15)
+	local petB = button(petRow, "Open Pet Shop", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(180,90,180))
+	petB.MouseButton1Click:Connect(function()
+		openModal("🐉 Pet Shop", "petshop")
+		buildPetShop()
+	end)
+
+	local landRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
+	landRow.LayoutOrder = #GameConfig.CropList + 5
+	label(landRow, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
+	label(landRow, "Buy land to expand the shared world for everyone.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(60,100,70), 15)
+	local landB = button(landRow, "Open Land", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
+	landB.MouseButton1Click:Connect(function()
+		openModal("🗺 Buy Land", "land")
+		buildLand()
+	end)
+end
+
+local function buildPetShop()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	label(intro, "Buy a flying pet. It soars above you across the whole world — everyone sees it!",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(110,70,120), 15)
+
+	local activePet = playerData.activePet
+	for index, petKey in ipairs(GameConfig.PetShop) do
+		local petType = GameConfig.GetPetType(petKey)
+		if not petType then continue end
+		local owned = (playerData.pets and playerData.pets[petKey]) == true
+		local isActive = activePet == petKey
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
+			isActive and Color3.fromRGB(215,255,215) or Color3.fromRGB(245,230,250), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, petType.name, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(110,50,110), 17)
+		label(row, "A flying companion that follows you anywhere." .. (isActive and "  ✅ Flying now" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(110,70,120), 14)
+		if owned then
+			local summonB = button(row, if isActive then "Dismiss" else "Summon", UDim2.new(0.22,0,0,62), UDim2.new(0.7,0,0,1),
+				isActive and Color3.fromRGB(200,90,90) or Color3.fromRGB(120,180,120))
+			summonB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("TogglePet")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer()
+				end
+			end)
+		else
+			local buyB = button(row, "Buy (" .. tostring(petType.cost) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(180,90,180))
+			buyB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("BuyPet")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer(petKey)
+				end
+				ClientAudio.Play("purchase")
+			end)
+		end
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.PetShop + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
+	end)
+end
+
+local function buildLand()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
+	label(intro, "Buy land to expand the shared world. Every purchase adds a new region for everyone.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,100,70), 15)
+
+	local ownedLand = worldLand or {}
+	for index, slot in ipairs(GameConfig.LandSlots) do
+		local isOwned = false
+		for _, id in ipairs(ownedLand) do
+			if id == slot.id then
+				isOwned = true
+				break
+			end
+		end
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
+			isOwned and Color3.fromRGB(215,255,215) or Color3.fromRGB(230,245,230), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, slot.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(40,100,50), 17)
+		label(row, slot.description .. (isOwned and "  ✅ Part of the world" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(60,100,70), 14)
+		if not isOwned then
+			local buyB = button(row, "Buy (" .. tostring(slot.price) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
+			buyB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("BuyLand")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer(slot.id)
+				end
+				ClientAudio.Play("purchase")
+			end)
+		end
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.LandSlots + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
 	end)
 end
 
@@ -729,6 +861,8 @@ bind("PlayerDataUpdated", function(payload: any)
 	if type(d.basketLevel)          == "number"  then playerData.basketLevel          = d.basketLevel end
 	if type(d.firstHarvestCompleted)== "boolean" then playerData.firstHarvestCompleted= d.firstHarvestCompleted end
 	if type(d.weatherTickets) == "table" then playerData.weatherTickets = d.weatherTickets end
+	if type(d.pets) == "table" then playerData.pets = d.pets end
+	if type(d.activePet) == "string" or d.activePet == nil then playerData.activePet = d.activePet end
 	updateTopBar()
 	if currentModal == "upgrades" then buildUpgrades() end
 	if currentModal == "worldstore" then buildWorldStore("store") end
@@ -804,6 +938,20 @@ tradeBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
 	openModal("🤝 Trade", "trade")
 	buildTrade()
+end)
+petBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	-- Quick toggle: summon/despawn the active pet, or open the Pet Shop
+	-- if the player has no pets yet.
+	if not playerData.pets or next(playerData.pets) == nil then
+		openModal("🐉 Pet Shop", "petshop")
+		buildPetShop()
+		return
+	end
+	local remote = ClientRemotes.Get("TogglePet")
+	if remote and remote:IsA("RemoteEvent") then
+		(remote :: RemoteEvent):FireServer()
+	end
 end)
 menuBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = not sideMenu.Visible
@@ -906,6 +1054,28 @@ if worldPlayersRemote and worldPlayersRemote:IsA("RemoteEvent") then
 	end)
 end
 
+-- Land ownership updates (when a player buys land, the world expands).
+local landUpdatedRemote = ClientRemotes.Get("LandUpdated")
+if landUpdatedRemote and landUpdatedRemote:IsA("RemoteEvent") then
+	(landUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) == "table" and type(payload.land) == "table" then
+			worldLand = payload.land
+		end
+	end)
+end
+
+-- Pet state updates (active pet summoned/dismissed/bought).
+local petUpdatedRemote = ClientRemotes.Get("PetUpdated")
+if petUpdatedRemote and petUpdatedRemote:IsA("RemoteEvent") then
+	(petUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" then return end
+		if type(payload.pets) == "table" then playerData.pets = payload.pets end
+		if type(payload.activePet) == "string" or payload.activePet == nil then
+			playerData.activePet = payload.activePet
+		end
+	end)
+end
+
 local muted = false
 muteBtn.MouseButton1Click:Connect(function()
 	muted = not muted
@@ -953,6 +1123,12 @@ local function fetchData()
 			end
 			if type(d.weatherTickets) == "table" then
 				playerData.weatherTickets = d.weatherTickets
+			end
+			if type(d.pets) == "table" then
+				playerData.pets = d.pets
+			end
+			if type(d.activePet) == "string" or d.activePet == nil then
+				playerData.activePet = d.activePet
 			end
 		end
 	end
