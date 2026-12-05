@@ -36,6 +36,15 @@
       },
       "MonetizationManager": {
         "$path": "src/ServerScriptService/MonetizationManager.server.luau"
+      },
+      "WorldManager": {
+        "$path": "src/ServerScriptService/WorldManager.server.luau"
+      },
+      "WorldStoreManager": {
+        "$path": "src/ServerScriptService/WorldStoreManager.server.luau"
+      },
+      "TradeManager": {
+        "$path": "src/ServerScriptService/TradeManager.server.luau"
       }
     },
     "StarterPlayer": {

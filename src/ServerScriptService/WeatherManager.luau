@@ -98,4 +98,18 @@ function WeatherManager.TriggerStarfall()
 	nextEventAt = Workspace:GetServerTimeNow() + GameConfig.Weather.intervalSeconds
 end
 
+-- Activate a weather effect a player purchased from the Weather Shop.
+-- Delays the next random weather event so the player's chosen weather
+-- isn't immediately overwritten. Returns true on success.
+function WeatherManager.ActivatePlayerWeather(key: string, duration: number, boost: number): boolean
+	local item = GameConfig.GetWeatherItem(key)
+	if not item then
+		return false
+	end
+	setWeather(key, duration, boost)
+	-- Don't let the random cycle fire while the player's weather is active.
+	nextEventAt = Workspace:GetServerTimeNow() + duration + GameConfig.Weather.intervalSeconds
+	return true
+end
+
 return WeatherManager

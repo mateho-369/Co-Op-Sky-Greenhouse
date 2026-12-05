@@ -31,6 +31,7 @@ export type PlayerData = {
 	processedReceipts: { [string]: boolean },
 	unlockedPlots: number,
 	firstHarvestCompleted: boolean,
+	weatherTickets: { [string]: number }, -- purchased weather tickets ready to activate
 }
 
 local DATASTORE_NAME = "CoOpSkyGreenhouseData"
@@ -59,6 +60,7 @@ local function defaultData(): PlayerData
 		processedReceipts = {},
 		unlockedPlots = 0,
 		firstHarvestCompleted = false,
+		weatherTickets = {},
 	}
 end
 
@@ -123,6 +125,16 @@ local function normalize(raw: any): PlayerData
 			for receiptId, processed in pairs(raw.processedReceipts) do
 				if type(receiptId) == "string" and processed == true then
 					data.processedReceipts[receiptId] = true
+				end
+			end
+		end
+		if type(raw.weatherTickets) == "table" then
+			for key, count in pairs(raw.weatherTickets) do
+				if type(key) == "string" and GameConfig.GetWeatherItem(key) ~= nil then
+					local normalizedCount = integer(count, 0)
+					if normalizedCount > 0 then
+						data.weatherTickets[key] = normalizedCount
+					end
 				end
 			end
 		end
@@ -386,6 +398,41 @@ function DataManager.SetPassFlag(player: Player, flagName: string, enabled: bool
 		return
 	end
 	data.passFlags[flagName] = enabled
+end
+
+function DataManager.AddWeatherTicket(player: Player, key: string, count: number)
+	local data = sessions[player]
+	if not data then
+		return
+	end
+	if not GameConfig.GetWeatherItem(key) then
+		return
+	end
+	data.weatherTickets[key] = (data.weatherTickets[key] or 0) + math.max(0, math.floor(count))
+end
+
+function DataManager.RemoveWeatherTicket(player: Player, key: string): boolean
+	local data = sessions[player]
+	if not data then
+		return false
+	end
+	local count = data.weatherTickets[key] or 0
+	if count <= 0 then
+		return false
+	end
+	data.weatherTickets[key] = count - 1
+	if data.weatherTickets[key] <= 0 then
+		data.weatherTickets[key] = nil
+	end
+	return true
+end
+
+function DataManager.GetWeatherTicketCount(player: Player, key: string): number
+	local data = sessions[player]
+	if not data then
+		return 0
+	end
+	return data.weatherTickets[key] or 0
 end
 
 function DataManager.GetPassFlag(player: Player, flagName: string): boolean

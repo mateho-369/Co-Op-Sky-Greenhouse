@@ -62,6 +62,24 @@ GameConfig.World = {
 	islandSize = 140,
 	seedStall = Vector3.new(22, 50.5, 0),
 	upgradeStand = Vector3.new(-22, 50.5, 0),
+	-- World Lobby: a shared gathering room (Growtopia-style) where players
+	-- meet, access the World Store, Weather Shop, and Trade Posts.
+	-- The island spans Z from -70 to +70; the lobby sits north of it (Z < -70).
+	lobbyTopY = 50,
+	lobbyCenter = Vector3.new(0, 48, -110),
+	lobbySize = Vector3.new(80, 6, 56),
+	-- Bridge connecting the lobby to the farm island (shared world room).
+	lobbyBridge = Vector3.new(0, 50, -90),
+	lobbyBridgeSize = Vector3.new(14, 1, 44),
+	-- World Store building position (in the lobby, west side).
+	worldStore = Vector3.new(-26, 51, -108),
+	-- Weather Shop is part of the World Store (same building, separate prompt).
+	weatherShop = Vector3.new(-26, 51, -100),
+	-- Trade Posts: where players initiate trades (east side of the lobby).
+	tradePost1 = Vector3.new(22, 51, -104),
+	tradePost2 = Vector3.new(22, 51, -116),
+	-- Spawn in the lobby (so players gather in the shared room first).
+	lobbySpawn = Vector3.new(0, 52, -92),
 }
 
 GameConfig.Visual = {
@@ -220,6 +238,56 @@ GameConfig.Weather = {
 	starfallGalaxyChance = 0.1,
 }
 
+-- Weather Shop: weather effects players can buy from the World Store and
+-- activate themselves (Growtopia-style control over the world's weather).
+-- Each entry: cost in coins, the weather type it activates, duration (s),
+-- growth boost multiplier, and a display label.
+GameConfig.WeatherShop = {
+	-- Ordered list of purchasable weather, common -> premium.
+	items = {
+		{
+			key = "SunnyBoost",
+			label = "☀️ Sunny Boost",
+			description = "2x crop growth for 5 minutes.",
+			cost = 150,
+			duration = 300,
+			boost = 2,
+		},
+		{
+			key = "BubbleRain",
+			label = "💧 Bubble Rain",
+			description = "Gentle rain that auto-waters all crops for 2 min.",
+			cost = 250,
+			duration = 120,
+			boost = 1,
+		},
+		{
+			key = "RainbowRain",
+			label = "🌈 Rainbow Rain",
+			description = "3x growth + colorful rain for 4 min.",
+			cost = 500,
+			duration = 240,
+			boost = 3,
+		},
+		{
+			key = "Starfall",
+			label = "✨ Starfall",
+			description = "Stars fall and may mutate mature crops. 6 min.",
+			cost = 800,
+			duration = 360,
+			boost = 1,
+		},
+	},
+}
+
+-- Player-to-player trading (Growtopia-style). Players meet at a Trade Post
+-- and exchange coins. Trades are distance-checked and peer-reviewed.
+GameConfig.Trade = {
+	maxDistance = 18, -- both traders must be within this to trade
+	tradeCooldownSeconds = 2, -- min gap between trades per player
+	maxTradeAmount = 100000, -- safety cap per single trade
+}
+
 -- Economy and progression.
 GameConfig.Economy = {
 	startCoins = 50, -- every new player's starting balance
@@ -324,6 +392,25 @@ function GameConfig.GetTreatProduct(crateName: string): string?
 		end
 	end
 	return nil
+end
+
+-- Look up a purchasable weather item by its key.
+function GameConfig.GetWeatherItem(key: string): (table?)
+	for _, item in ipairs(GameConfig.WeatherShop.items) do
+		if item.key == key then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Build the list of weather shop items for the UI.
+function GameConfig.GetWeatherShopList(): { table }
+	local list: { table } = {}
+	for _, item in ipairs(GameConfig.WeatherShop.items) do
+		table.insert(list, item)
+	end
+	return list
 end
 
 -- Monetization catalog. Prices are never hardcoded: IDs are resolved at
