@@ -1,757 +1,559 @@
 --!strict
 -- StarterPlayer/StarterPlayerScripts/MainHUD.client.luau
--- Procedurally built, kid-friendly HUD: top bar (coins, gems, rebirths, team
--- combo badge, weather banner, cart badge), bottom bar (Seeds, Upgrades,
--- Team Boosts, Invite Friends), a responsive seed shop modal with a live
--- restock countdown, an upgrade purchase modal, a team tips modal, a side
--- menu with the Private Island (Roblox Plus) prompt, and a first-time
--- onboarding beam pointing at the nearest empty plot until the first harvest.
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
-local SocialService = game:GetService("SocialService")
-local TweenService = game:GetService("TweenService")
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local Workspace        = game:GetService("Workspace")
+local SocialService    = game:GetService("SocialService")
+local TweenService     = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local player = Players.LocalPlayer
+local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
-local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local GameConfig    = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local ClientRemotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientRemotes"))
-local ClientAudio = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientAudio"))
+local ClientAudio   = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientAudio"))
 
--- Responsive scaling across phones, tablets and PC.
-local uiScale = Instance.new("UIScale")
-uiScale.Scale = 0.85
-uiScale.Parent = playerGui
+-- ── State ────────────────────────────────────────────────────────────────────
 
 type HUDData = {
-	coins: number,
-	gems: number,
-	rebirths: number,
-	toolLevel: number,
-	basketLevel: number,
+	coins: number, gems: number, rebirths: number,
+	toolLevel: number, basketLevel: number,
 	firstHarvestCompleted: boolean,
 }
-
 local playerData: HUDData = {
-	coins = 0,
-	gems = 0,
-	rebirths = 0,
-	toolLevel = 1,
-	basketLevel = 1,
+	coins = 0, gems = 0, rebirths = 0,
+	toolLevel = 1, basketLevel = 1,
 	firstHarvestCompleted = false,
 }
-
 local shopStock: { [string]: number } = {}
-local nextRestockAt = 0
-local cartCrates = 0
-local weatherType = "None"
+local nextRestockAt    = 0
+local cartCrates       = 0
+local weatherType      = "None"
 local weatherExpiresAt = 0
-local comboMultiplier = 1
+local comboMultiplier  = 1
 local currentModal: string? = nil
 local connections: { RBXScriptConnection } = {}
 local toastTween: Tween? = nil
+local toastGeneration = 0
 
--- ---------------------------------------------------------------- helpers
+-- ── Helpers ──────────────────────────────────────────────────────────────────
 
-local function makeFrame(
-	parent: Instance,
-	size: UDim2,
-	background: Color3,
-	cornerRadius: number,
-	withStroke: boolean
-): Frame
-	local frame = Instance.new("Frame")
-	frame.Size = size
-	frame.BackgroundColor3 = background
-	frame.BorderSizePixel = 0
-	frame.Parent = parent
-	local corner = Instance.new("UICorner", frame)
-	corner.CornerRadius = UDim.new(0, cornerRadius)
-	if withStroke then
-		local stroke = Instance.new("UIStroke", frame)
-		stroke.Thickness = 3
-		stroke.Color = Color3.fromRGB(120, 80, 40)
-		stroke.Transparency = 0.45
+local function frame(parent: Instance, size: UDim2, pos: UDim2, bg: Color3, alpha: number, radius: number): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.BackgroundColor3 = bg
+	f.BackgroundTransparency = alpha
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	if radius > 0 then
+		local c = Instance.new("UICorner", f)
+		c.CornerRadius = UDim.new(0, radius)
 	end
-	return frame
+	return f
 end
 
-local function makeLabel(
-	parent: Instance,
-	text: string,
-	font: Enum.Font,
-	textColor: Color3,
-	textScaled: boolean
-): TextLabel
-	local label = Instance.new("TextLabel")
-	label.Text = text
-	label.Font = font
-	label.TextColor3 = textColor
-	label.TextScaled = textScaled
-	label.BackgroundTransparency = 1
-	label.Parent = parent
-	return label
+local function label(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, fontSize: number): TextLabel
+	local l = Instance.new("TextLabel")
+	l.Size = size
+	l.Position = pos
+	l.Text = text
+	l.TextColor3 = color
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = fontSize
+	l.BackgroundTransparency = 1
+	l.TextXAlignment = Enum.TextXAlignment.Center
+	l.TextWrapped = true
+	l.Parent = parent
+	return l
 end
 
-local function makeButton(parent: Instance, text: string, background: Color3): (Button, TextLabel)
-	local button = Instance.new("TextButton")
-	button.Size = UDim2.fromScale(1, 1)
-	button.BackgroundColor3 = background
-	button.Text = ""
-	button.TextScaled = false
-	button.Parent = parent
-	local corner = Instance.new("UICorner", button)
-	corner.CornerRadius = UDim.new(0, 10)
-	local stroke = Instance.new("UIStroke", button)
-	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(140, 80, 20)
-
-	local label = Instance.new("TextLabel")
-	label.Text = text
-	label.Font = Enum.Font.GothamBold
-	label.TextColor3 = Color3.white
-	label.TextScaled = true
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Parent = button
-	return button, label
+local function button(parent: Instance, text: string, size: UDim2, pos: UDim2, bg: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Size = size
+	b.Position = pos
+	b.BackgroundColor3 = bg
+	b.Text = text
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 18
+	b.BorderSizePixel = 0
+	b.Parent = parent
+	local c = Instance.new("UICorner", b)
+	c.CornerRadius = UDim.new(0, 10)
+	return b
 end
 
-local function clearContent(container: Frame)
-	for _, child in ipairs(container:GetChildren()) do
-		child:Destroy()
+-- ── ScreenGui ────────────────────────────────────────────────────────────────
+
+local gui = Instance.new("ScreenGui")
+gui.Name           = "CoOpSkyHUD"
+gui.ResetOnSpawn   = false
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent         = playerGui
+
+local uiScale = Instance.new("UIScale")
+uiScale.Name = "ResponsiveScale"
+uiScale.Parent = gui
+local viewportConnection: RBXScriptConnection? = nil
+local function updateUIScale()
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local viewport = camera.ViewportSize
+	uiScale.Scale = math.clamp(math.min(viewport.X / 1000, viewport.Y / 640), 0.72, 1.08)
+end
+local function bindViewportCamera()
+	if viewportConnection then viewportConnection:Disconnect() end
+	updateUIScale()
+	local camera = Workspace.CurrentCamera
+	if camera then
+		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateUIScale)
 	end
 end
+bindViewportCamera()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportCamera)
 
--- ---------------------------------------------------------------- shell
+-- ── Top bar ──────────────────────────────────────────────────────────────────
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "CoOpSkyHUD"
-screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Parent = playerGui
+local topBar = frame(gui,
+	UDim2.new(1, 0, 0, 64),
+	UDim2.new(0, 0, 0, 0),
+	Color3.fromRGB(30, 20, 10), 0.25, 0)
 
--- top bar ---------------------------------------------------------------
-local topBar = makeFrame(screenGui, UDim2.fromScale(0.9, 0.075), Color3.fromRGB(255, 248, 225), 16, true)
-topBar.AnchorPoint = Vector2.new(0.5, 0)
-topBar.Position = UDim2.fromScale(0.5, 0.015)
+local coinsLbl   = label(topBar, "🪙 Coins: 0",    UDim2.new(0.16,0,1,0), UDim2.new(0.00,0,0,0), Color3.fromRGB(255,215,0),   20)
+local gemsLbl    = label(topBar, "💎 Gems: 0",     UDim2.new(0.13,0,1,0), UDim2.new(0.16,0,0,0), Color3.fromRGB(120,200,255), 18)
+local rebirthLbl = label(topBar, "🔁 Rebirths: 0", UDim2.new(0.17,0,1,0), UDim2.new(0.29,0,0,0), Color3.fromRGB(200,160,255), 18)
+local comboBadge = label(topBar, "",               UDim2.new(0.14,0,1,0), UDim2.new(0.46,0,0,0), Color3.fromRGB(255,120,60),  18)
+local weatherLbl = label(topBar, "",               UDim2.new(0.26,0,1,0), UDim2.new(0.60,0,0,0), Color3.new(1, 1, 1),      17)
+local menuBtn    = button(topBar, "☰ Menu",         UDim2.new(0.14,0,0,62), UDim2.new(0.86,0,0,1), Color3.fromRGB(255,170,80))
+for _, topBarLabel in ipairs({ coinsLbl, gemsLbl, rebirthLbl, comboBadge, weatherLbl }) do
+	topBarLabel.TextScaled = true
+	topBarLabel.TextWrapped = false
+end
+menuBtn.TextScaled = true
 
-local topContent = makeFrame(topBar, UDim2.fromScale(1, 1), Color3.new(), 0, false)
-topContent.BackgroundTransparency = 1
-local topLayout = Instance.new("UIListLayout")
-topLayout.SortOrder = Enum.SortOrder.LayoutOrder
-topLayout.Padding = UDim.new(0, 8)
-topLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-topLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-topLayout.FillDirection = Enum.FillDirection.Horizontal
-topLayout.Parent = topContent
+-- ── Bottom bar ───────────────────────────────────────────────────────────────
 
-local coinsLabel = makeLabel(topContent, "Coins: 0", Enum.Font.GothamBold, Color3.fromRGB(255, 200, 40), true)
-coinsLabel.Size = UDim2.fromScale(0.16, 1)
-local gemsLabel = makeLabel(topContent, "Gems: 0", Enum.Font.Gotham, Color3.fromRGB(120, 200, 255), true)
-gemsLabel.Size = UDim2.fromScale(0.12, 1)
-local rebirthsLabel = makeLabel(topContent, "Rebirths: 0", Enum.Font.Gotham, Color3.fromRGB(200, 160, 255), true)
-rebirthsLabel.Size = UDim2.fromScale(0.14, 1)
-local comboBadge = makeLabel(topContent, "", Enum.Font.GothamBold, Color3.fromRGB(255, 120, 60), true)
-comboBadge.Size = UDim2.fromScale(0.16, 1)
-local weatherBanner = makeLabel(topContent, "", Enum.Font.GothamBold, Color3.white, true)
-weatherBanner.Size = UDim2.fromScale(0.24, 1)
-local cartBadge = makeLabel(topContent, "", Enum.Font.GothamBold, Color3.fromRGB(120, 255, 150), true)
-cartBadge.Size = UDim2.fromScale(0.12, 1)
-local menuButton, _ = makeButton(topContent, "Menu", Color3.fromRGB(255, 170, 80))
-menuButton.Size = UDim2.fromScale(0.08, 1)
+local botBar = frame(gui,
+	UDim2.new(1, 0, 0, 64),
+	UDim2.new(0, 0, 1, -64),   -- anchored to very bottom of screen
+	Color3.fromRGB(30, 20, 10), 0.25, 0)
 
--- bottom bar --------------------------------------------------------------
-local bottomBar = makeFrame(screenGui, UDim2.fromScale(0.9, 0.1), Color3.fromRGB(255, 248, 225), 16, true)
-bottomBar.AnchorPoint = Vector2.new(0.5, 1)
-bottomBar.Position = UDim2.fromScale(0.5, 0.885)
+local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.24,0,0,62), UDim2.new(0.01, 0, 0, 1), Color3.fromRGB(80,180,80))
+local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.24,0,0,62), UDim2.new(0.26, 0, 0, 1), Color3.fromRGB(220,140,40))
+local teamBtn   = button(botBar, "👥 Team Boosts",   UDim2.new(0.24,0,0,62), UDim2.new(0.51, 0, 0, 1), Color3.fromRGB(140,100,220))
+local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.24,0,0,62), UDim2.new(0.76, 0, 0, 1), Color3.fromRGB(80,140,220))
 
-local bottomContent = makeFrame(bottomBar, UDim2.fromScale(1, 1), Color3.new(), 0, false)
-bottomContent.BackgroundTransparency = 1
-local bottomLayout = Instance.new("UIListLayout")
-bottomLayout.SortOrder = Enum.SortOrder.LayoutOrder
-bottomLayout.Padding = UDim.new(0, 8)
-bottomLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-bottomLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-bottomLayout.FillDirection = Enum.FillDirection.Horizontal
-bottomLayout.Parent = bottomContent
+-- ── Modal overlay ────────────────────────────────────────────────────────────
 
-local seedsButton, _ = makeButton(bottomContent, "Seeds", Color3.fromRGB(130, 220, 130))
-seedsButton.Size = UDim2.fromScale(0.23, 1)
-local upgradesButton, _ = makeButton(bottomContent, "Upgrades", Color3.fromRGB(255, 180, 90))
-upgradesButton.Size = UDim2.fromScale(0.23, 1)
-local teamBoostsButton, _ = makeButton(bottomContent, "Team Boosts", Color3.fromRGB(170, 140, 255))
-teamBoostsButton.Size = UDim2.fromScale(0.23, 1)
-local inviteButton, _ = makeButton(bottomContent, "Invite Friends", Color3.fromRGB(120, 180, 255))
-inviteButton.Size = UDim2.fromScale(0.23, 1)
+local overlay = frame(gui, UDim2.fromScale(1,1), UDim2.fromScale(0,0), Color3.fromRGB(0,0,0), 0.5, 0)
+overlay.Visible = false
+overlay.ZIndex  = 10
 
--- side menu ---------------------------------------------------------------
-local sideMenu = makeFrame(screenGui, UDim2.fromScale(0.28, 0.3), Color3.fromRGB(255, 250, 230), 16, true)
-sideMenu.AnchorPoint = Vector2.new(1, 0)
-sideMenu.Position = UDim2.fromScale(0.72, 0.08)
-sideMenu.Visible = false
-local sideLayout = Instance.new("UIListLayout")
-sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
-sideLayout.Padding = UDim.new(0, 8)
-sideLayout.FillDirection = Enum.FillDirection.Vertical
-sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Stretch
-sideLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-sideLayout.Parent = sideMenu
+local panel = frame(overlay, UDim2.new(0.9,0,0.75,0), UDim2.new(0.05,0,0.12,0), Color3.fromRGB(255,252,235), 0, 20)
+panel.ZIndex = 11
 
-local privateButton, privateLabel = makeButton(sideMenu, "Private Island", Color3.fromRGB(255, 200, 100))
-privateButton.Size = UDim2.fromScale(1, 0.18)
-local muteButton, muteLabel = makeButton(sideMenu, "Sound: On", Color3.fromRGB(200, 200, 220))
-muteButton.Size = UDim2.fromScale(1, 0.18)
-local backButton, _ = makeButton(sideMenu, "Close", Color3.fromRGB(255, 140, 140))
-backButton.Size = UDim2.fromScale(1, 0.18)
+local titleLbl  = label(panel, "",       UDim2.new(0.78,0,0,44), UDim2.new(0,8,0,4),    Color3.fromRGB(80,50,10),  22)
+local closeBtn  = button(panel, "✕ Close", UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(220,80,80))
+closeBtn.ZIndex = 12
 
--- modals -------------------------------------------------------------------
-local modalRoot = makeFrame(screenGui, UDim2.fromScale(1, 1), Color3.new(0.2, 0.15, 0.3), 0, false)
-modalRoot.BackgroundTransparency = 0.55
-modalRoot.Visible = false
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size            = UDim2.new(1,0,1,-68)
+scrollFrame.Position        = UDim2.new(0,0,0,68)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.ScrollBarThickness = 6
+scrollFrame.CanvasSize      = UDim2.new(0,0,0,0)
+scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scrollFrame.Parent          = panel
+scrollFrame.ZIndex          = 11
 
-local modalPanel = makeFrame(modalRoot, UDim2.fromScale(0.86, 0.75), Color3.fromRGB(255, 252, 240), 20, true)
-modalPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-modalPanel.Position = UDim2.fromScale(0.5, 0.5)
+local listLayout = Instance.new("UIListLayout")
+listLayout.SortOrder  = Enum.SortOrder.LayoutOrder
+listLayout.Padding    = UDim.new(0, 6)
+listLayout.Parent     = scrollFrame
 
-local titleRow = makeFrame(modalPanel, UDim2.fromScale(1, 0.1), Color3.new(), 0, false)
-titleRow.BackgroundTransparency = 1
-local modalTitle = makeLabel(titleRow, "", Enum.Font.GothamBold, Color3.fromRGB(120, 70, 20), true)
-modalTitle.Size = UDim2.fromScale(0.8, 1)
-local closeButton, _ = makeButton(titleRow, "Close", Color3.fromRGB(255, 140, 140))
-closeButton.Size = UDim2.fromScale(0.2, 1)
-
-local modalContent = makeFrame(modalPanel, UDim2.fromScale(1, 0.9), Color3.new(), 0, false)
-modalContent.BackgroundTransparency = 1
-modalContent.Position = UDim2.fromScale(0, 0.1)
-local modalLayout = Instance.new("UIListLayout")
-modalLayout.SortOrder = Enum.SortOrder.LayoutOrder
-modalLayout.Padding = UDim.new(0, 10)
-modalLayout.FillDirection = Enum.FillDirection.Vertical
-modalLayout.HorizontalAlignment = Enum.HorizontalAlignment.Stretch
-modalLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-modalLayout.Parent = modalContent
+local padding = Instance.new("UIPadding")
+padding.PaddingLeft   = UDim.new(0, 8)
+padding.PaddingRight  = UDim.new(0, 8)
+padding.PaddingTop    = UDim.new(0, 6)
+padding.Parent        = scrollFrame
 
 local function openModal(title: string, kind: string)
-	modalTitle.Text = title
-	currentModal = kind
-	modalRoot.Visible = true
+	titleLbl.Text  = title
+	currentModal   = kind
+	overlay.Visible = true
 end
-
 local function closeModal()
-	modalRoot.Visible = false
-	currentModal = nil
+	overlay.Visible = false
+	currentModal    = nil
+end
+closeBtn.MouseButton1Click:Connect(closeModal)
+
+local function clearModal()
+	for _, c in ipairs(scrollFrame:GetChildren()) do
+		if c:IsA("GuiObject") then c:Destroy() end
+	end
 end
 
-closeButton.MouseButton1Click:Connect(closeModal)
+-- ── Side menu ────────────────────────────────────────────────────────────────
 
--- ---------------------------------------------------------------- shop
+local sideMenu = frame(gui,
+	UDim2.new(0,180,0,160),
+	UDim2.new(1,-188,0,60),
+	Color3.fromRGB(255,250,230), 0, 16)
+sideMenu.Visible = false
+sideMenu.ZIndex  = 20
 
-local shopRows: {
-	[string]: {
-		frame: Frame?,
-		stock: TextLabel?,
-		button: Button?,
-	},
-} = {}
-local shopCountdownLabel: TextLabel? = nil
+local privatBtn  = button(sideMenu, "🏝 Private Island", UDim2.new(1,-12,0,62), UDim2.new(0,6,0,1),  Color3.fromRGB(220,160,60))
+local muteBtn    = button(sideMenu, "🔊 Sound: On",       UDim2.new(1,-12,0,62), UDim2.new(0,6,0,49), Color3.fromRGB(160,160,180))
+local closeMenuBtn = button(sideMenu, "✕ Close",           UDim2.new(1,-12,0,62), UDim2.new(0,6,0,97), Color3.fromRGB(220,80,80))
+privatBtn.ZIndex   = 21
+muteBtn.ZIndex     = 21
+closeMenuBtn.ZIndex = 21
 
-local function refreshShopStock()
-	for cropName, row in pairs(shopRows) do
-		local crop = GameConfig.Crops[cropName]
-		if crop and row.stock then
-			local remaining = shopStock[cropName] or 0
-			row.stock.Text = "Cost: " .. tostring(crop.seedCost) .. "c  |  Stock: " .. tostring(remaining)
+-- ── Toast ────────────────────────────────────────────────────────────────────
+
+local toastLbl = label(gui, "", UDim2.new(0.5,0,0,48), UDim2.new(0.25,0,0,70), Color3.new(1, 1, 1), 20)
+toastLbl.BackgroundColor3     = Color3.fromRGB(30,20,10)
+toastLbl.BackgroundTransparency = 0.2
+local tc = Instance.new("UICorner", toastLbl)
+tc.CornerRadius = UDim.new(0,10)
+toastLbl.Visible  = false
+toastLbl.ZIndex   = 30
+
+local function showToast(msg: string, color: Color3)
+	toastGeneration += 1
+	local generation = toastGeneration
+	toastLbl.Text      = msg
+	toastLbl.TextColor3 = color
+	toastLbl.TextTransparency = 0
+	toastLbl.BackgroundTransparency = 0.2
+	toastLbl.Visible   = true
+	if toastTween then toastTween:Cancel() end
+	toastTween = TweenService:Create(toastLbl,
+		TweenInfo.new(3, Enum.EasingStyle.Quad),
+		{ BackgroundTransparency = 1, TextTransparency = 1 })
+	toastTween:Play()
+	task.delay(3.2, function()
+		if toastGeneration == generation then
+			toastLbl.Visible = false
 		end
-		if row.button then
-			local soldOut = (shopStock[cropName] or 0) <= 0
-			row.button.BackgroundTransparency = soldOut and 0.55 or 0
+	end)
+end
+
+-- ── HUD update ───────────────────────────────────────────────────────────────
+
+local function updateTopBar()
+	coinsLbl.Text   = "🪙 " .. tostring(playerData.coins)
+	gemsLbl.Text    = "💎 " .. tostring(playerData.gems)
+	rebirthLbl.Text = "🔁 x" .. tostring(playerData.rebirths)
+	comboBadge.Text = if comboMultiplier > 1 then "⚡ x"..tostring(comboMultiplier) else ""
+	if weatherType == "SunnyBoost" then weatherLbl.Text = "☀ Sunny x2"
+	elseif weatherType == "RainbowRain" then weatherLbl.Text = "🌈 Rainbow x3"
+	elseif weatherType == "BubbleRain"  then weatherLbl.Text = "💧 Bubble Rain"
+	elseif weatherType == "Starfall"    then weatherLbl.Text = "✨ Starfall!"
+	else weatherLbl.Text = "" end
+end
+
+-- ── Shop ─────────────────────────────────────────────────────────────────────
+
+local shopRowRefs: { [string]: { stock: TextLabel, btn: TextButton } } = {}
+local shopCountLbl: TextLabel? = nil
+
+local function refreshShop()
+	for cropName, row in pairs(shopRowRefs) do
+		local crop = GameConfig.Crops[cropName]
+		if crop then
+			local n = shopStock[cropName] or 0
+			row.stock.Text = "Cost " .. tostring(crop.seedCost) .. "c  |  Stock: " .. tostring(n)
+			row.btn.BackgroundTransparency = if n <= 0 then 0.6 else 0
 		end
 	end
 end
 
 local function buildShop()
-	clearContent(modalContent)
-	shopRows = {}
-	shopCountdownLabel = nil
-	for _, cropName in ipairs(GameConfig.CropList) do
+	clearModal()
+	shopRowRefs  = {}
+	shopCountLbl = nil
+	for index, cropName in ipairs(GameConfig.CropList) do
 		local crop = GameConfig.Crops[cropName]
-		if not crop then
-			continue
-		end
-		local rowFrame = makeFrame(modalContent, UDim2.fromScale(1, 0.1), Color3.fromRGB(255, 240, 200), 10, true)
-		local nameLabel = makeLabel(rowFrame, cropName, Enum.Font.GothamBold, Color3.fromRGB(90, 60, 20), true)
-		nameLabel.Size = UDim2.fromScale(0.3, 1)
-		local infoLabel = makeLabel(rowFrame, "", Enum.Font.Gotham, Color3.fromRGB(120, 90, 60), true)
-		infoLabel.Size = UDim2.fromScale(0.34, 1)
-		local buyButton, _ = makeButton(rowFrame, "Buy", Color3.fromRGB(130, 220, 130))
-		buyButton.Size = UDim2.fromScale(0.22, 1)
-		shopRows[cropName] = { frame = rowFrame, stock = infoLabel, button = buyButton }
-		buyButton.MouseButton1Click:Connect(function()
-			if (shopStock[cropName] or 0) <= 0 then
-				ClientAudio.Play("error")
-				return
-			end
-			ClientAudio.Play("purchase")
+		if not crop then continue end
+		local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+		row.LayoutOrder = index
+		local nameLbl = label(row, cropName,                       UDim2.new(0.38,0,1,0), UDim2.new(0,4,0,0),    Color3.fromRGB(80,50,10),  17)
+		local infoLbl = label(row, "Cost ?  |  Stock: ?",          UDim2.new(0.38,0,1,0), UDim2.new(0.38,0,0,0), Color3.fromRGB(100,70,30), 15)
+		local buyB    = button(row, "Buy",                          UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+		shopRowRefs[cropName] = { stock = infoLbl, btn = buyB }
+		buyB.MouseButton1Click:Connect(function()
+			if (shopStock[cropName] or 0) <= 0 then return end
 			local remote = ClientRemotes.Get("BuySeed")
 			if remote and remote:IsA("RemoteEvent") then
 				(remote :: RemoteEvent):FireServer(cropName)
 			end
+			ClientAudio.Play("purchase")
 		end)
 	end
-	shopCountdownLabel = makeLabel(modalContent, "Restock in --s", Enum.Font.GothamBold, Color3.fromRGB(120, 90, 60), true)
-	shopCountdownLabel.Size = UDim2.fromScale(1, 0.08)
-	refreshShopStock()
+	local cntLbl = label(scrollFrame, "Restock in --s", UDim2.new(1,0,0,30), UDim2.new(0,0,0,0), Color3.fromRGB(100,70,30), 15)
+	cntLbl.LayoutOrder = #GameConfig.CropList + 1
+	shopCountLbl = cntLbl
+	refreshShop()
 end
 
--- ---------------------------------------------------------------- upgrades
-
-local function appendToolRow(container: Frame, toolName: string, currentLevel: number)
-	local tool = GameConfig.Tools[toolName]
-	if not tool then
-		return
-	end
-	for tierIndex, tier in ipairs(tool.tiers) do
-		local rowFrame = makeFrame(container, UDim2.fromScale(1, 0.09), Color3.fromRGB(255, 245, 225), 10, true)
-		local nameLabel = makeLabel(
-			rowFrame,
-			tool.name .. " — " .. tier.name,
-			Enum.Font.GothamBold,
-			Color3.fromRGB(90, 60, 20),
-			true
-		)
-		nameLabel.Size = UDim2.fromScale(0.52, 1)
-		local stateLabel = makeLabel(rowFrame, "", Enum.Font.Gotham, Color3.fromRGB(120, 90, 60), true)
-		stateLabel.Size = UDim2.fromScale(0.28, 1)
-		if tierIndex == currentLevel then
-			stateLabel.Text = "Equipped"
-		elseif tierIndex == currentLevel + 1 then
-			stateLabel.Text = tostring(tier.cost) .. " coins"
-			local buyButton, _ = makeButton(rowFrame, "Upgrade", Color3.fromRGB(130, 220, 130))
-			buyButton.Size = UDim2.fromScale(0.2, 1)
-			buyButton.MouseButton1Click:Connect(function()
-				ClientAudio.Play("purchase")
-				local remote = ClientRemotes.Get("BuyTool")
-				if remote and remote:IsA("RemoteEvent") then
-					(remote :: RemoteEvent):FireServer(toolName)
-				end
-			end)
-		else
-			stateLabel.Text = "Locked"
-		end
-	end
-end
+-- ── Upgrades ─────────────────────────────────────────────────────────────────
 
 local function buildUpgrades()
-	clearContent(modalContent)
-	appendToolRow(modalContent, "wateringCan", playerData.toolLevel)
-	appendToolRow(modalContent, "harvestBasket", playerData.basketLevel)
+	clearModal()
+	for _, toolName in ipairs({"wateringCan","harvestBasket"}) do
+		local tool = GameConfig.Tools[toolName]
+		if not tool then continue end
+		local cur = if toolName == "wateringCan" then playerData.toolLevel else playerData.basketLevel
+		for i, tier in ipairs(tool.tiers) do
+			local bg = if i == cur then Color3.fromRGB(200,255,200)
+				elseif i == cur+1 then Color3.fromRGB(255,245,220)
+				else Color3.fromRGB(230,230,230)
+			local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), bg, 0, 10)
+			row.LayoutOrder = i
+			label(row, tool.name .. " — " .. tier.name, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(60,40,10), 16)
+			if i == cur then
+				label(row, "✅ Equipped", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(0,140,0), 15)
+			elseif i == cur + 1 then
+				label(row, tostring(tier.cost).."c", UDim2.new(0.20,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(100,70,10), 15)
+				local upBtn = button(row, "Upgrade", UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
+				upBtn.MouseButton1Click:Connect(function()
+					local remote = ClientRemotes.Get("BuyTool")
+					if remote and remote:IsA("RemoteEvent") then
+						(remote :: RemoteEvent):FireServer(toolName)
+					end
+				end)
+			else
+				label(row, "🔒 Locked", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(150,150,150), 15)
+			end
+		end
+	end
 end
 
--- ---------------------------------------------------------------- team boosts
+-- ── Team tips ────────────────────────────────────────────────────────────────
 
-local function buildTeamBoosts()
-	clearContent(modalContent)
+local function buildTeam()
+	clearModal()
 	local tips = {
-		"Teamwork Combo: water, harvest, or load together within 10 seconds to fill the combo bar (up to x3.0).",
-		"Weather events fire every 10 minutes: Sunny Boost, Bubble Rain, and Starfall.",
-		"Deliver crates to the Cloud Market for a combo-multiplied team payout.",
-		"All eggs and pets are earned through gameplay — no paid mystery items, ever.",
-	}
-	for _, tip in ipairs(tips) do
-		local rowFrame = makeFrame(modalContent, UDim2.fromScale(1, 0.1), Color3.fromRGB(245, 235, 255), 10, true)
-		local label = makeLabel(rowFrame, "• " .. tip, Enum.Font.Gotham, Color3.fromRGB(90, 60, 30), true)
-		label.Size = UDim2.fromScale(1, 1)
-		label.TextWrapped = true
-	end
-	local comboTip = makeLabel(
-		modalContent,
+		"Water, harvest, or load within 10s together → combo bar fills to x3.0!",
+		"Weather every 10 min: Sunny Boost x2, Bubble Rain auto-waters, Starfall mutates crops.",
+		"Deliver crates to the Cloud Market arch for combo-multiplied team payout.",
 		"Current combo: x" .. tostring(comboMultiplier),
-		Enum.Font.GothamBold,
-		Color3.fromRGB(255, 120, 60),
-		true
-	)
-	comboTip.Size = UDim2.fromScale(1, 0.08)
+	}
+	for i, tip in ipairs(tips) do
+		local row = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(240,235,255), 0, 10)
+		row.LayoutOrder = i
+		label(row, "• "..tip, UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(60,40,80), 15)
+	end
 end
 
--- ---------------------------------------------------------------- toast
-
-local toast = makeLabel(screenGui, "", Enum.Font.GothamBold, Color3.white, true)
-toast.Size = UDim2.fromScale(0.4, 0.06)
-toast.Position = UDim2.fromScale(0.3, 0.18)
-toast.BackgroundColor3 = Color3.fromRGB(40, 25, 15)
-toast.BackgroundTransparency = 0.25
-local toastCorner = Instance.new("UICorner", toast)
-toastCorner.CornerRadius = UDim.new(0, 10)
-
-local function showToast(message: string, color: Color3)
-	toast.Text = message
-	toast.TextColor3 = color
-	toast.Visible = true
-	toast.BackgroundTransparency = 0.25
-	if toastTween then
-		toastTween:Cancel()
-	end
-	toastTween = TweenService:Create(
-		toast,
-		TweenInfo.new(3, Enum.EasingStyle.Quad),
-		{ BackgroundTransparency = 1, TextTransparency = 1 }
-	)
-	toastTween:Play()
-	task.delay(3.1, function()
-		toast.Visible = false
-	end)
-end
-
-local function onNotify(message: any, kind: any)
-	if type(message) ~= "string" then
-		return
-	end
-	local color = Color3.fromRGB(255, 255, 255)
-	if kind == "Success" then
-		color = Color3.fromRGB(120, 255, 150)
-	elseif kind == "Warning" then
-		color = Color3.fromRGB(255, 160, 60)
-	elseif kind == "Error" then
-		color = Color3.fromRGB(255, 90, 90)
-	end
-	showToast(message, color)
-end
-
--- ---------------------------------------------------------------- onboarding beam
+-- ── Onboarding beam ──────────────────────────────────────────────────────────
 
 local beam = Instance.new("Beam")
-beam.Name = "OnboardingBeam"
--- Beam.Color is a ColorSequence, not a Color3.
-beam.Color = ColorSequence.new(Color3.fromRGB(255, 215, 0))
-beam.Thickness = 0.4
--- A Beam must be a descendant of the Workspace (with both attachments also in
--- the Workspace) or it will never render.
-beam.Parent = Workspace
-local torsoAttachment = Instance.new("Attachment")
-torsoAttachment.Name = "BeamAttachment"
-local targetAttachment = Instance.new("Attachment")
-targetAttachment.Name = "BeamTargetAttachment"
-local beamActive = false
-
-local function nearestEmptyPlot(): Part?
-	local folder = Workspace:FindFirstChild("GardenPlots")
-	if not folder then
-		return nil
-	end
-	local character = player.Character
-	if not character then
-		return nil
-	end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not root then
-		return nil
-	end
-	local best: Part? = nil
-	local bestDistance = math.huge
-	for _, child in ipairs(folder:GetChildren()) do
-		if child:IsA("Part") and child:GetAttribute("Crop") == nil then
-			local distance = (child.Position - root.Position).Magnitude
-			if distance < bestDistance then
-				bestDistance = distance
-				best = child
-			end
-		end
-	end
-	return best
-end
+beam.Color     = ColorSequence.new(Color3.fromRGB(255,215,0))
+beam.Width0    = 0.5
+beam.Width1    = 0.5
+beam.Parent    = Workspace
+local beamA0   = Instance.new("Attachment")
+local beamA1   = Instance.new("Attachment")
+local beamOn   = false
 
 local function stopBeam()
-	if beamActive then
-		beam.Visible = false
-		targetAttachment.Parent = nil
-		beam.Attachment1 = nil
-		torsoAttachment.Parent = nil
-		beam.Attachment0 = nil
-		beamActive = false
+	if beamOn then
+		beam.Enabled = false
+		beamA0.Parent = nil
+		beamA1.Parent = nil
+		beamOn = false
 	end
 end
 
-local function updateBeamTarget()
-	if playerData.firstHarvestCompleted then
-		stopBeam()
-		return
-	end
-	local character = player.Character
-	if not character then
-		return
-	end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if not root then
-		return
-	end
-	if not beamActive then
-		torsoAttachment.Parent = root
-		beam.Attachment0 = torsoAttachment
-		beam.Attachment1 = targetAttachment
-		beam.Visible = true
-		beamActive = true
-	end
-	local target = nearestEmptyPlot()
-	if target then
-		targetAttachment.Parent = target
-		beam.Attachment1 = targetAttachment
-		beam.Visible = true
-	else
-		targetAttachment.Parent = nil
-		beam.Attachment1 = nil
-		beam.Visible = false
-	end
-end
-
--- ---------------------------------------------------------------- state updates
-
-local function weatherBannerText(type: string): string
-	if type == "SunnyBoost" then
-		return "☀ Sunny Boost x2"
-	elseif type == "RainbowRain" then
-		return "🌈 Rainbow Rain x3"
-	elseif type == "BubbleRain" then
-		return "💧 Bubble Rain"
-	elseif type == "Starfall" then
-		return "✨ Starfall!"
-	end
-	return ""
-end
-
-local function updateTopBar()
-	coinsLabel.Text = "Coins: " .. tostring(playerData.coins)
-	gemsLabel.Text = "Gems: " .. tostring(playerData.gems)
-	rebirthsLabel.Text = "Rebirths: " .. tostring(playerData.rebirths)
-	if comboMultiplier > 1 then
-		comboBadge.Text = "TEAM x" .. tostring(comboMultiplier)
-	else
-		comboBadge.Text = ""
-	end
-	if cartCrates > 0 then
-		cartBadge.Text = "Cart: " .. tostring(cartCrates)
-	else
-		cartBadge.Text = ""
-	end
-	local banner = weatherBannerText(weatherType)
-	weatherBanner.Text = banner
-	weatherBanner.Visible = banner ~= ""
-end
-
-local function bindRemote(name: string, callback: (any) -> ())
-	local remote = ClientRemotes.Get(name)
-	if remote and remote:IsA("RemoteEvent") then
-		local connection = (remote :: RemoteEvent).OnClientEvent:Connect(callback)
-		table.insert(connections, connection)
-	end
-end
-
-bindRemote("PlayerDataUpdated", function(payload: any)
-	if type(payload) ~= "table" then
-		return
-	end
-	local data = payload.data
-	if type(data) ~= "table" then
-		return
-	end
-	if type(data.coins) == "number" then
-		playerData.coins = data.coins
-	end
-	if type(data.gems) == "number" then
-		playerData.gems = data.gems
-	end
-	if type(data.rebirths) == "number" then
-		playerData.rebirths = data.rebirths
-	end
-	if type(data.toolLevel) == "number" then
-		playerData.toolLevel = data.toolLevel
-	end
-	if type(data.basketLevel) == "number" then
-		playerData.basketLevel = data.basketLevel
-	end
-	if type(data.firstHarvestCompleted) == "boolean" then
-		playerData.firstHarvestCompleted = data.firstHarvestCompleted
-	end
-	updateTopBar()
-	if currentModal == "upgrades" then
-		buildUpgrades()
-	end
-end)
-
-bindRemote("ComboUpdated", function(payload: any)
-	if type(payload) ~= "table" then
-		return
-	end
-	if type(payload.multiplier) == "number" then
-		comboMultiplier = payload.multiplier
-	end
-	updateTopBar()
-	if comboMultiplier > 1 then
-		ClientAudio.Play("combo")
-	end
-end)
-
-bindRemote("WeatherUpdated", function(payload: any)
-	if type(payload) ~= "table" then
-		return
-	end
-	if type(payload.type) == "string" then
-		weatherType = payload.type
-	end
-	if type(payload.expiresAt) == "number" then
-		weatherExpiresAt = payload.expiresAt
-	end
-	updateTopBar()
-end)
-
-bindRemote("ShopRestocked", function(payload: any)
-	if type(payload) ~= "table" then
-		return
-	end
-	if type(payload.stock) == "table" then
-		shopStock = payload.stock
-	end
-	if type(payload.nextRestockAt) == "number" then
-		nextRestockAt = payload.nextRestockAt
-	end
-	refreshShopStock()
-end)
-
-bindRemote("CartUpdated", function(payload: any)
-	if type(payload) ~= "table" then
-		return
-	end
-	if type(payload.crates) == "number" then
-		cartCrates = payload.crates
-	end
-	if payload.celebrate == true then
-		local total = payload.total
-		if type(total) == "number" then
-			showToast("Cloud Market payout: +" .. tostring(total) .. " team coins!", Color3.fromRGB(255, 215, 0))
-		else
-			showToast("Cloud Market payout! Team combo cashed out!", Color3.fromRGB(255, 215, 0))
+local function updateBeam()
+	if playerData.firstHarvestCompleted then stopBeam() return end
+	local char = player.Character
+	if not char then return end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local folder = Workspace:FindFirstChild("GardenPlots")
+	if not folder then return end
+	local best: BasePart? = nil
+	local bestD = math.huge
+	for _, c in ipairs(folder:GetChildren()) do
+		if c:IsA("BasePart") and c:GetAttribute("Crop") == nil then
+			local d = (c.Position - (root :: BasePart).Position).Magnitude
+			if d < bestD then bestD = d; best = c end
 		end
-		ClientAudio.Play("cashout")
+	end
+	if best then
+		beamA0.Parent = root
+		beamA1.Parent = best
+		beam.Attachment0 = beamA0
+		beam.Attachment1 = beamA1
+		beam.Enabled = true
+		beamOn = true
+	else
+		stopBeam()
+	end
+end
+
+-- ── Remote bindings ──────────────────────────────────────────────────────────
+
+local function bind(name: string, fn: (any) -> ())
+	local r = ClientRemotes.Get(name)
+	if r and r:IsA("RemoteEvent") then
+		table.insert(connections, (r :: RemoteEvent).OnClientEvent:Connect(fn))
+	end
+end
+
+bind("PlayerDataUpdated", function(payload: any)
+	if type(payload) ~= "table" then return end
+	local d = payload.data
+	if type(d) ~= "table" then return end
+	if type(d.coins)                == "number"  then playerData.coins                = d.coins end
+	if type(d.gems)                 == "number"  then playerData.gems                 = d.gems end
+	if type(d.rebirths)             == "number"  then playerData.rebirths             = d.rebirths end
+	if type(d.toolLevel)            == "number"  then playerData.toolLevel            = d.toolLevel end
+	if type(d.basketLevel)          == "number"  then playerData.basketLevel          = d.basketLevel end
+	if type(d.firstHarvestCompleted)== "boolean" then playerData.firstHarvestCompleted= d.firstHarvestCompleted end
+	updateTopBar()
+	if currentModal == "upgrades" then buildUpgrades() end
+end)
+
+bind("ComboUpdated", function(payload: any)
+	if type(payload) ~= "table" then return end
+	if type(payload.multiplier) == "number" then comboMultiplier = payload.multiplier end
+	updateTopBar()
+end)
+
+bind("WeatherUpdated", function(payload: any)
+	if type(payload) ~= "table" then return end
+	if type(payload.type)      == "string" then weatherType      = payload.type end
+	if type(payload.expiresAt) == "number" then weatherExpiresAt = payload.expiresAt end
+	updateTopBar()
+end)
+
+bind("ShopRestocked", function(payload: any)
+	if type(payload) ~= "table" then return end
+	if type(payload.stock)         == "table"  then shopStock     = payload.stock end
+	if type(payload.nextRestockAt) == "number" then nextRestockAt = payload.nextRestockAt end
+	if currentModal == "shop" then refreshShop() end
+end)
+
+bind("CartUpdated", function(payload: any)
+	if type(payload) ~= "table" then return end
+	if type(payload.crates) == "number" then cartCrates = payload.crates end
+	if payload.celebrate == true then
+		local tot = payload.total
+		showToast("☁ Payout: +" .. tostring(if type(tot)=="number" then tot else "?") .. " coins!", Color3.fromRGB(255,215,0))
 	end
 	updateTopBar()
 end)
 
-bindRemote("PlotUpdated", function()
-	if not playerData.firstHarvestCompleted then
-		updateBeamTarget()
-	end
+bind("PlotUpdated", function(_: any) updateBeam() end)
+
+bind("Notify", function(msg: any, kind: any)
+	if type(msg) ~= "string" then return end
+	local col = Color3.new(1, 1, 1)
+	if kind == "Success" then col = Color3.fromRGB(120,255,150)
+	elseif kind == "Warning" then col = Color3.fromRGB(255,160,60)
+	elseif kind == "Error"   then col = Color3.fromRGB(255,90,90) end
+	showToast(msg, col)
 end)
 
-bindRemote("Notify", onNotify)
+-- ── Button wiring ────────────────────────────────────────────────────────────
 
--- ---------------------------------------------------------------- button wiring
-
-seedsButton.MouseButton1Click:Connect(function()
+seedsBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
-	openModal("Seed Shop", "shop")
+	openModal("🌻 Seed Shop", "shop")
 	buildShop()
 end)
-
-upgradesButton.MouseButton1Click:Connect(function()
+upgradeBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
-	openModal("Upgrades", "upgrades")
+	openModal("⬆ Upgrades", "upgrades")
 	buildUpgrades()
 end)
-
-teamBoostsButton.MouseButton1Click:Connect(function()
+teamBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = false
-	openModal("Team Boosts", "team")
-	buildTeamBoosts()
+	openModal("👥 Team Boosts", "team")
+	buildTeam()
 end)
-
-inviteButton.MouseButton1Click:Connect(function()
-	ClientAudio.Play("purchase")
-	local ok = pcall(function()
-		SocialService:PromptGameInvite(player)
-	end)
-	if not ok then
-		showToast("Could not open the invite dialog.", Color3.fromRGB(255, 160, 60))
-	end
+inviteBtn.MouseButton1Click:Connect(function()
+	pcall(function() SocialService:PromptGameInvite(player) end)
 end)
-
-menuButton.MouseButton1Click:Connect(function()
+menuBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = not sideMenu.Visible
-	if sideMenu.Visible then
-		closeModal()
-	end
+	if sideMenu.Visible then closeModal() end
 end)
+closeMenuBtn.MouseButton1Click:Connect(function() sideMenu.Visible = false end)
 
-backButton.MouseButton1Click:Connect(function()
-	sideMenu.Visible = false
-end)
+local openShopRemote = ClientRemotes.Get("OpenShop")
+if openShopRemote and openShopRemote:IsA("RemoteEvent") then
+	(openShopRemote :: RemoteEvent).OnClientEvent:Connect(function(shopKind: any)
+		sideMenu.Visible = false
+		if shopKind == "Seeds" then
+			openModal("🌻 Seed Shop", "shop")
+			buildShop()
+		elseif shopKind == "Upgrades" then
+			openModal("⬆ Upgrades", "upgrades")
+			buildUpgrades()
+		end
+	end)
+end
 
 local muted = false
-muteButton.MouseButton1Click:Connect(function()
+muteBtn.MouseButton1Click:Connect(function()
 	muted = not muted
 	ClientAudio.SetMuted(muted)
-	muteLabel.Text = muted and "Sound: Off" or "Sound: On"
+	muteBtn.Text = if muted then "🔇 Sound: Off" else "🔊 Sound: On"
+end)
+privatBtn.MouseButton1Click:Connect(function()
+	local r = ClientRemotes.Get("PromptPrivateServer")
+	if r and r:IsA("RemoteEvent") then (r :: RemoteEvent):FireServer() end
 end)
 
-privateButton.MouseButton1Click:Connect(function()
-	ClientAudio.Play("purchase")
-	local remote = ClientRemotes.Get("PromptPrivateServer")
-	if remote and remote:IsA("RemoteEvent") then
-		(remote :: RemoteEvent):FireServer()
+-- ── Heartbeat ────────────────────────────────────────────────────────────────
+
+local acc = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	acc += dt
+	if acc < 1 then return end
+	acc = 0
+	if currentModal == "shop" and shopCountLbl then
+		local rem = math.max(0, nextRestockAt - Workspace:GetServerTimeNow())
+		local remaining = math.ceil(rem)
+		shopCountLbl.Text = string.format("⏱ Restock in %02d:%02d", math.floor(remaining / 60), remaining % 60)
 	end
+	if weatherType ~= "None" and Workspace:GetServerTimeNow() >= weatherExpiresAt then
+		weatherType = "None"
+		updateTopBar()
+	end
+	if not playerData.firstHarvestCompleted then updateBeam() end
 end)
 
--- ---------------------------------------------------------------- init
+-- ── Init ─────────────────────────────────────────────────────────────────────
 
-local function fetchInitialData()
-	local remote = ClientRemotes.Get("GetPlayerData")
-	if remote and remote:IsA("RemoteFunction") then
-		local ok, data = pcall(function()
-			return (remote :: RemoteFunction):InvokeServer()
-		end)
-		if ok and type(data) == "table" then
-			if type(data.coins) == "number" then
-				playerData.coins = data.coins
-			end
-			if type(data.gems) == "number" then
-				playerData.gems = data.gems
-			end
-			if type(data.rebirths) == "number" then
-				playerData.rebirths = data.rebirths
-			end
-			if type(data.toolLevel) == "number" then
-				playerData.toolLevel = data.toolLevel
-			end
-			if type(data.basketLevel) == "number" then
-				playerData.basketLevel = data.basketLevel
-			end
-			if type(data.firstHarvestCompleted) == "boolean" then
-				playerData.firstHarvestCompleted = data.firstHarvestCompleted
+local function fetchData()
+	local r = ClientRemotes.Get("GetPlayerData")
+	if r and r:IsA("RemoteFunction") then
+		local ok, d = pcall(function() return (r :: RemoteFunction):InvokeServer() end)
+		if ok and type(d) == "table" then
+			if type(d.coins)   == "number"  then playerData.coins   = d.coins end
+			if type(d.gems)    == "number"  then playerData.gems    = d.gems end
+			if type(d.rebirths)== "number"  then playerData.rebirths= d.rebirths end
+			if type(d.toolLevel)   == "number"  then playerData.toolLevel   = d.toolLevel end
+			if type(d.basketLevel) == "number"  then playerData.basketLevel = d.basketLevel end
+			if type(d.firstHarvestCompleted) == "boolean" then
+				playerData.firstHarvestCompleted = d.firstHarvestCompleted
 			end
 		end
 	end
 end
 
-local countdownAccumulator = 0
-RunService.Heartbeat:Connect(function(dt: number)
-	countdownAccumulator += dt
-	if countdownAccumulator >= 1 then
-		countdownAccumulator = 0
-		if currentModal == "shop" and shopCountdownLabel then
-			local remaining = math.max(0, nextRestockAt - RunService.ServerTimeNow)
-			shopCountdownLabel.Text = "Restock in " .. tostring(math.ceil(remaining)) .. "s"
-		end
-		if weatherType ~= "None" and RunService.ServerTimeNow >= weatherExpiresAt then
-			weatherType = "None"
-			updateTopBar()
-		end
-		if not playerData.firstHarvestCompleted then
-			updateBeamTarget()
-		end
-	end
-end)
-
-fetchInitialData()
+fetchData()
 updateTopBar()

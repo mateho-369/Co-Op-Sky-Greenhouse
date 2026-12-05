@@ -40,6 +40,11 @@ export type ProductEntry = {
 	coins: number?,
 }
 
+export type TreatProduct = {
+	displayName: string,
+	valueMultiplier: number,
+}
+
 -- Mutation sell-value multipliers (Normal 1x, Golden 3x, Galaxy 5x).
 local mutationMultipliers: MutationMultipliers = {
 	normal = 1,
@@ -47,6 +52,42 @@ local mutationMultipliers: MutationMultipliers = {
 	galaxy = 5,
 }
 GameConfig.Mutation = mutationMultipliers
+
+-- Shared world anchor: the y of the island's walking surface. Every part of
+-- the sky-island assembly (island, plots, cart, bridge, market, spawn) is
+-- built relative to this so the play area clearly floats above the default
+-- Studio Baseplate instead of being buried inside it.
+GameConfig.World = {
+	islandTopY = 50,
+	islandSize = 140,
+	seedStall = Vector3.new(22, 50.5, 0),
+	upgradeStand = Vector3.new(-22, 50.5, 0),
+}
+
+GameConfig.Visual = {
+	grass = Color3.fromRGB(110, 231, 135),
+	soil = Color3.fromRGB(214, 168, 124),
+	wood = Color3.fromRGB(139, 90, 43),
+	cream = Color3.fromRGB(255, 248, 231),
+	cloud = Color3.fromRGB(248, 250, 252),
+	blush = Color3.fromRGB(252, 231, 243),
+	gold = Color3.fromRGB(255, 215, 110),
+	bridge = {
+		Color3.fromRGB(255, 111, 145),
+		Color3.fromRGB(255, 170, 105),
+		Color3.fromRGB(255, 229, 120),
+		Color3.fromRGB(110, 231, 135),
+		Color3.fromRGB(105, 210, 255),
+		Color3.fromRGB(135, 155, 255),
+		Color3.fromRGB(200, 145, 255),
+	},
+	lighting = {
+		brightness = 2.6,
+		ambient = Color3.fromRGB(165, 175, 200),
+		outdoorAmbient = Color3.fromRGB(145, 160, 195),
+		colorShiftTop = Color3.fromRGB(255, 235, 195),
+	},
+}
 
 local function makeCrop(
 	name: string,
@@ -112,12 +153,23 @@ GameConfig.Combo = {
 
 -- Garden plots on the shared team island.
 GameConfig.Plots = {
-	baseCount = 4,
+	baseCount = 6,
 	maxCount = 8, -- ExtraPlotSlot passes add 1 each (capped)
-	spacing = 8,
-	center = Vector3.new(0, 4.5, 0),
-	size = Vector3.new(5, 1, 5),
-	maxInteractionDistance = 14,
+	center = Vector3.new(0, GameConfig.World.islandTopY + 1.25, 0),
+	layout = {
+		Vector3.new(-18, 0, -32),
+		Vector3.new(0, 0, -32),
+		Vector3.new(18, 0, -32),
+		Vector3.new(-18, 0, -16),
+		Vector3.new(0, 0, -16),
+		Vector3.new(18, 0, -16),
+		Vector3.new(-36, 0, -24),
+		Vector3.new(36, 0, -24),
+	},
+	size = Vector3.new(6, 0.5, 6),
+	borderHeight = 1.5,
+	maxInteractionDistance = 32,
+	pickupElasticity = 0.9,
 }
 
 -- Seed shop restock behavior.
@@ -182,17 +234,70 @@ GameConfig.ToolEffects = {
 
 -- Delivery cart and Cloud Market.
 GameConfig.Delivery = {
-	cartCapacity = 8,
-	marketZone = Vector3.new(0, 4, 90),
+	cartCapacity = 6,
+	treatValueMultiplier = 2.5,
+	mixerPosition = Vector3.new(0, GameConfig.World.islandTopY + 1, 18),
+	marketZone = Vector3.new(0, GameConfig.World.islandTopY + 1, 60),
 	marketZoneSize = Vector3.new(44, 2, 44),
-	bridge = Vector3.new(0, 3, 45),
-	bridgeSize = Vector3.new(10, 1, 70),
-	cartSpawn = Vector3.new(0, 8, 12),
+	bridge = Vector3.new(0, GameConfig.World.islandTopY - 0.5, 35),
+	bridgeSize = Vector3.new(24, 1, 50),
+	-- Solid floor under the Cloud Market so the cart has somewhere to drive
+	-- once it leaves the bridge (the Baseplate is now far below the island).
+	marketPlatform = Vector3.new(0, GameConfig.World.islandTopY - 1, 60),
+	cartSpawn = Vector3.new(-16, GameConfig.World.islandTopY + 1, 14),
 	cartCrateMaxDistance = 14, -- a crate farther than this from the cart is "dropped"
 	cartCrateDropYOffset = 12, -- a crate this far below the cart is "dropped"
+	cartDriveSpeed = 28,
+	cartTurnSpeed = 1.5,
 	cashoutCooldownSeconds = 2,
 	vipGoldenCartMultiplier = 2, -- team-wide delivery bonus while a VIP is online
 }
+
+local treatProducts: { [string]: TreatProduct } = {
+	SkyJam = { displayName = "Sky Jam Crate", valueMultiplier = GameConfig.Delivery.treatValueMultiplier },
+	StarCake = { displayName = "Star Cake", valueMultiplier = GameConfig.Delivery.treatValueMultiplier },
+}
+GameConfig.TreatProducts = treatProducts
+
+function GameConfig.GetCrateCropName(crateName: string): string?
+	if GameConfig.Crops[crateName] then
+		return crateName
+	end
+	for productName in pairs(GameConfig.TreatProducts) do
+		local prefix = productName .. "_"
+		if string.sub(crateName, 1, #prefix) == prefix then
+			local cropName = string.sub(crateName, #prefix + 1)
+			if GameConfig.Crops[cropName] then
+				return cropName
+			end
+		end
+	end
+	return nil
+end
+
+function GameConfig.GetCrateValueMultiplier(crateName: string): number
+	for productName, product in pairs(GameConfig.TreatProducts) do
+		local prefix = productName .. "_"
+		if string.sub(crateName, 1, #prefix) == prefix
+			and GameConfig.Crops[string.sub(crateName, #prefix + 1)]
+		then
+			return product.valueMultiplier
+		end
+	end
+	return 1
+end
+
+function GameConfig.GetTreatProduct(crateName: string): string?
+	for productName in pairs(GameConfig.TreatProducts) do
+		local prefix = productName .. "_"
+		if string.sub(crateName, 1, #prefix) == prefix
+			and GameConfig.Crops[string.sub(crateName, #prefix + 1)]
+		then
+			return productName
+		end
+	end
+	return nil
+end
 
 -- Monetization catalog. Prices are never hardcoded: IDs are resolved at
 -- runtime through MarketplaceService:GetProductInfoAsync so Roblox Plus

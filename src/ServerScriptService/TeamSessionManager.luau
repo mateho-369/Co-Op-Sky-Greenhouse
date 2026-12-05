@@ -1,127 +1,154 @@
 --!strict
 -- ServerScriptService/TeamSessionManager.luau
--- Shared team session state: who is on the island and the Teamwork combo
--- multiplier (x1.5 -> x3.0). Bumps from multiple players interacting within
--- the 10-second window stack; the multiplier decays back to 1.0 when the
--- team goes idle. Broadcasts via ReplicatedStorage.Remotes.ComboUpdated.
+-- Shared team session: spawn, combo multiplier x1.5→x3.0.
 
-local Players = game:GetService("Players")
+local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
+local Workspace  = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
-local RemoteManager = require(script.Parent:WaitForChild("RemoteManager"))
+local GameConfig     = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+local RemoteManager  = require(script.Parent:WaitForChild("RemoteManager"))
 
 local TeamSessionManager = {}
 
 local onlinePlayers: { [Player]: true } = {}
-local comboHits = 0
+local comboHits          = 0
 local lastBumpServerTime = 0
-local currentMultiplier = 1.0
-local initialized = false
+local currentMultiplier  = 1.0
+local initialized        = false
 
-local cfg = GameConfig.Combo
+local cfg        = GameConfig.Combo
 local spawnPart: Part?
 
 local function tierForHits(hits: number): number
-	if hits <= 0 then
-		return 1.0
-	end
+	if hits <= 0 then return 1.0 end
 	return cfg.tiers[math.min(math.floor(hits), #cfg.tiers)]
 end
 
-local function expiresIn(): number
-	if comboHits <= 0 then
-		return 0
+local function effectiveHits(now: number): number
+	local idleSeconds = now - lastBumpServerTime
+	if comboHits <= 0 or idleSeconds <= cfg.windowSeconds then
+		return comboHits
 	end
-	return math.max(0, cfg.windowSeconds - (RunService.ServerTimeNow - lastBumpServerTime))
+	local tiersLost = math.floor((idleSeconds - cfg.windowSeconds) / cfg.decayIntervalSeconds)
+	return math.max(0, comboHits - tiersLost)
 end
 
 local function broadcast()
-	local event = RemoteManager.GetEvent("ComboUpdated")
-	if event then
-		event:FireAllClients({
+	local now = Workspace:GetServerTimeNow()
+	local ev = RemoteManager.GetEvent("ComboUpdated")
+	if ev then
+		ev:FireAllClients({
 			multiplier = currentMultiplier,
-			hits = comboHits,
-			expiresIn = expiresIn(),
+			hits       = effectiveHits(now),
+			expiresIn  = math.max(0, cfg.windowSeconds - (now - lastBumpServerTime)),
 		})
 	end
 end
 
 local function ensureSpawn()
+	-- Always destroy stale spawn from .rbxlx and recreate at correct position
 	local existing = Workspace:FindFirstChild("TeamSpawn")
-	if existing and existing:IsA("Part") then
-		spawnPart = existing
-		return
-	end
-	local part = Instance.new("Part")
-	part.Name = "TeamSpawn"
-	part.Size = Vector3.new(2, 1, 2)
-	part.Position = Vector3.new(0, 12, 28)
-	part.Anchored = true
-	part.CanCollide = false
-	part.Transparency = 1
-	part.Parent = Workspace
-	spawnPart = part
+	if existing then existing:Destroy() end
+	local p = Instance.new("Part")
+	p.Name       = "TeamSpawn"
+	p.Size       = Vector3.new(10, 1, 10)
+	p.Position   = Vector3.new(0, GameConfig.World.islandTopY + 1, 0)
+	p.Anchored   = true
+	p.CanCollide = true
+	p.Transparency = 0
+	p.BrickColor = BrickColor.new("Bright yellow")
+	p.Material   = Enum.Material.SmoothPlastic
+	p.Parent     = Workspace
+
+	local bb = Instance.new("BillboardGui")
+	bb.Size                  = UDim2.fromOffset(220, 50)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	bb.AlwaysOnTop           = true
+	bb.Parent                = p
+	local lbl = Instance.new("TextLabel")
+	lbl.Size                   = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Text                   = "⬇  START HERE  ⬇"
+	lbl.TextColor3             = Color3.fromRGB(80, 220, 80)
+	lbl.Font                   = Enum.Font.GothamBold
+	lbl.TextScaled             = true
+	lbl.Parent                 = bb
+
+	spawnPart = p
 end
 
-local function teleportToSpawn(player: Player)
-	if not spawnPart then
-		return
+-- Teleport a single character to the spawn pad safely
+local function doTeleport(character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") and spawnPart then
+		root.CFrame = CFrame.new(spawnPart.Position + Vector3.new(0, 4, 0))
 	end
+end
+
+local function teleportPlayer(player: Player)
+	if not spawnPart then return end
+	player.CharacterAdded:Connect(function(character: Model)
+		task.delay(0.2, function()
+			if character.Parent then
+				doTeleport(character)
+			end
+		end)
+	end)
 	task.spawn(function()
-		local character = player.Character or player.CharacterAdded:Wait()
+		local character = player.Character
 		if character then
-			local root = character:FindFirstChild("HumanoidRootPart")
-			if root then
-				root.CFrame = CFrame.new(spawnPart.Position + Vector3.new(0, 2, 0))
+			task.wait(0.2)
+			if character.Parent then
+				doTeleport(character)
 			end
 		end
 	end)
 end
 
 function TeamSessionManager.Init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	RemoteManager.Init()
 	ensureSpawn()
 
+	-- Teleport everyone already in the server (covers Studio solo-play start)
+	for _, player in ipairs(Players:GetPlayers()) do
+		onlinePlayers[player] = true
+		teleportPlayer(player)
+	end
+
 	Players.PlayerAdded:Connect(function(player: Player)
 		onlinePlayers[player] = true
-		teleportToSpawn(player)
+		teleportPlayer(player)
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		onlinePlayers[player] = nil
 	end)
 
-	RunService.Heartbeat:Connect(function(dt: number)
+	RunService.Heartbeat:Connect(function(_: number)
 		if comboHits <= 0 then
 			return
 		end
-		if RunService.ServerTimeNow - lastBumpServerTime > cfg.windowSeconds then
-			comboHits = math.max(0, comboHits - dt / cfg.decayIntervalSeconds)
-			local mult = tierForHits(comboHits)
-			if mult ~= currentMultiplier then
-				currentMultiplier = mult
-				broadcast()
-			end
+		local now = Workspace:GetServerTimeNow()
+		local mult = tierForHits(effectiveHits(now))
+		if mult ~= currentMultiplier then
+			currentMultiplier = mult
+			broadcast()
 		end
 	end)
 end
 
--- Called whenever any player waters, harvests, or loads the cart.
-function TeamSessionManager.BumpCombo(_: Player, _: string?)
-	local now = RunService.ServerTimeNow
+function TeamSessionManager.BumpCombo(_player: Player, _kind: string?)
+	local now = Workspace:GetServerTimeNow()
 	if now - lastBumpServerTime <= cfg.windowSeconds then
 		comboHits = math.min(comboHits + 1, #cfg.tiers)
 	else
 		comboHits = 1
 	end
-	lastBumpServerTime = now
-	currentMultiplier = tierForHits(comboHits)
+	lastBumpServerTime  = now
+	currentMultiplier   = tierForHits(comboHits)
 	broadcast()
 end
 
@@ -131,9 +158,7 @@ end
 
 function TeamSessionManager.GetOnlinePlayers(): { Player }
 	local list: { Player } = {}
-	for player in pairs(onlinePlayers) do
-		table.insert(list, player)
-	end
+	for p in pairs(onlinePlayers) do table.insert(list, p) end
 	return list
 end
 

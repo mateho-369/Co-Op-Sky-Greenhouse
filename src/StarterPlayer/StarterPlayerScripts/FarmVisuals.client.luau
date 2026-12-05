@@ -8,6 +8,7 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -27,6 +28,8 @@ local plotVisuals: {
 		fill: Frame?,
 		percent: TextLabel?,
 		lastMutation: string?,
+		lastStage: number?,
+		wasWatered: boolean,
 	},
 } = {}
 
@@ -54,19 +57,21 @@ local function mutationColor(mutation: string): Color3
 	elseif mutation == "Galaxy" then
 		return Color3.fromRGB(170, 120, 255)
 	end
-	return Color3.white
+	return Color3.new(1, 1, 1)
 end
 
-local function buildCropModel(cropName: string, mutation: string): Model
+local function buildCropModel(cropName: string, mutation: string, stage: number): Model
 	local crop = GameConfig.Crops[cropName]
 	local model = Instance.new("Model")
 	model.Name = "CropVisual"
 
+	local stemHeight = if stage == 1 then 0.8 elseif stage == 2 then 1.5 else 2.2
+	local fruitSize = if stage == 1 then 0.65 elseif stage == 2 then 1.15 else 2.1
 	local stem = Instance.new("Part")
 	stem.Name = "Stem"
-	stem.Size = Vector3.new(0.4, 2, 0.4)
-	stem.Position = Vector3.new(0, 1, 0)
-	stem.Material = Enum.Material.Plant
+	stem.Size = Vector3.new(0.4, stemHeight, 0.4)
+	stem.Position = Vector3.new(0, stemHeight / 2, 0)
+	stem.Material = Enum.Material.SmoothPlastic
 	stem.Color = Color3.fromRGB(70, 140, 60)
 	stem.CanCollide = false
 	stem.Anchored = true
@@ -74,13 +79,37 @@ local function buildCropModel(cropName: string, mutation: string): Model
 
 	local fruit = Instance.new("Part")
 	fruit.Name = "Fruit"
-	fruit.Size = Vector3.new(1.4, 1.4, 1.4)
-	fruit.Position = Vector3.new(0, 2.6, 0)
+	fruit.Shape = Enum.PartType.Ball
+	fruit.Size = Vector3.new(fruitSize, fruitSize, fruitSize)
+	fruit.Position = Vector3.new(0, stemHeight + fruitSize * 0.55, 0)
 	fruit.Material = Enum.Material.Neon
-	fruit.Color = if mutation == "Normal" then (if crop then crop.color else Color3.white) else mutationColor(mutation)
+	fruit.Color = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
 	fruit.CanCollide = false
 	fruit.Anchored = true
 	fruit.Parent = model
+
+	if stage >= 2 then
+		for index, x in ipairs({ -0.55, 0.55, -0.45, 0.45 }) do
+			if stage == 2 and index > 2 then break end
+			local leaf = Instance.new("WedgePart")
+			leaf.Name = "Leaf" .. tostring(index)
+			leaf.Size = Vector3.new(0.8, 0.25, 0.6)
+			leaf.CFrame = CFrame.new(x, stemHeight * (if index <= 2 then 0.55 else 0.8), 0)
+				* CFrame.Angles(0, math.rad(if x < 0 then -35 else 35), math.rad(25))
+			leaf.Material = Enum.Material.SmoothPlastic
+			leaf.Color = Color3.fromRGB(74, 190, 106)
+			leaf.CanCollide = false
+			leaf.Anchored = true
+			leaf.Parent = model
+		end
+	end
+
+	if stage == 3 then
+		local sparkles = Instance.new("Sparkles")
+		sparkles.Name = "RipeSparkles"
+		sparkles.SparkleColor = Color3.fromRGB(255, 245, 180)
+		sparkles.Parent = fruit
+	end
 
 	return model
 end
@@ -89,7 +118,7 @@ local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "ProgressRing"
 	billboard.MaxDistance = 45
-	billboard.Size = UDim2.fromScale(0.05, 0.05)
+	billboard.Size = UDim2.fromOffset(120, 32)
 	billboard.StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0)
 
 	local frame = Instance.new("Frame")
@@ -117,7 +146,7 @@ local function buildRing(plot: Part): (BillboardGui, Frame, TextLabel)
 	label.TextScaled = true
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = Enum.Font.GothamBold
-	label.TextColor3 = Color3.white
+	label.TextColor3 = Color3.new(1, 1, 1)
 	label.BackgroundTransparency = 1
 	label.Parent = frame
 
@@ -134,6 +163,31 @@ local function setFill(state: { fill: Frame?, percent: TextLabel? }, growth: num
 	end
 end
 
+local function spawnWaterSplash(plot: Part)
+	for _ = 1, 7 do
+		local droplet = Instance.new("Part")
+		droplet.Name = "WaterSplash"
+		droplet.Shape = Enum.PartType.Ball
+		droplet.Size = Vector3.new(0.24, 0.24, 0.24)
+		droplet.Position = plot.Position + Vector3.new(math.random(-2, 2), 1.5, math.random(-2, 2))
+		droplet.Material = Enum.Material.Neon
+		droplet.Color = Color3.fromRGB(105, 210, 255)
+		droplet.Anchored = true
+		droplet.CanCollide = false
+		droplet.Parent = Workspace
+		TweenService:Create(
+			droplet,
+			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Position = droplet.Position + Vector3.new(0, math.random(12, 24) / 10, 0),
+				Transparency = 1,
+				Size = Vector3.new(0.08, 0.08, 0.08),
+			}
+		):Play()
+		Debris:AddItem(droplet, 0.45)
+	end
+end
+
 local function updateVisual(plot: Part, cropName: string?, growth: number, watered: boolean, mutation: string)
 	local state = plotVisuals[plot]
 	if not state then
@@ -144,6 +198,8 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 			fill = fill,
 			percent = percent,
 			lastMutation = nil,
+			lastStage = nil,
+			wasWatered = false,
 		}
 		plotVisuals[plot] = state
 	end
@@ -153,35 +209,80 @@ local function updateVisual(plot: Part, cropName: string?, growth: number, water
 			state.crop:Destroy()
 			state.crop = nil
 		end
+		if state.ring then state.ring.Enabled = false end
+		state.lastStage = nil
+		state.lastMutation = nil
+		state.wasWatered = false
 		setFill(state, 0)
 		return
 	end
 
+	if state.ring then state.ring.Enabled = true end
+	if watered and not state.wasWatered then
+		spawnWaterSplash(plot)
+	end
+	state.wasWatered = watered
+
 	local targetScale = 0.35 + growth * 0.75
+	local stage = if growth < 0.34 then 1 elseif growth < 0.7 then 2 else 3
 	local cropModel = state.crop
-	if not cropModel then
-		cropModel = buildCropModel(cropName, mutation)
+	local rebuilt = not cropModel or state.lastStage ~= stage
+	if rebuilt then
+		if cropModel then cropModel:Destroy() end
+		cropModel = buildCropModel(cropName, mutation, stage)
 		cropModel.Parent = plot
 		-- Parts are authored around the world origin, so move the whole model up
-		-- onto the plot surface; Model.Scale then grows the crop from the ground.
+		-- onto the plot surface before scaling around its pivot.
 		cropModel:PivotTo(CFrame.new(plot.Position + Vector3.new(0, plot.Size.Y / 2, 0)))
-		cropModel.Scale = Vector3.new(targetScale, targetScale, targetScale)
+		local scaleValue = Instance.new("NumberValue")
+		scaleValue.Name = "ScaleFactor"
+		scaleValue.Value = 0.1
+		scaleValue.Changed:Connect(function(value: number)
+			if cropModel and cropModel.Parent then
+				cropModel:ScaleTo(value)
+			end
+		end)
+		scaleValue.Parent = cropModel
+		cropModel:ScaleTo(0.1)
 		state.crop = cropModel
+		state.lastStage = stage
+		local pop = TweenService:Create(
+			scaleValue,
+			TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Value = targetScale * 1.15 }
+		)
+		pop.Completed:Connect(function(playbackState: Enum.PlaybackState)
+			if playbackState == Enum.PlaybackState.Completed and scaleValue.Parent then
+				TweenService:Create(
+					scaleValue,
+					TweenInfo.new(0.16, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out),
+					{ Value = targetScale }
+				):Play()
+			end
+		end)
+		pop:Play()
 	end
 
+	cropModel = state.crop
 	if state.lastMutation ~= mutation and cropModel then
 		local fruit = cropModel:FindFirstChild("Fruit")
 		if fruit and fruit:IsA("Part") then
-			fruit.Color = mutationColor(mutation)
+			local crop = GameConfig.Crops[cropName]
+			fruit.Color = if mutation == "Normal"
+				then (if crop then crop.color else Color3.new(1, 1, 1))
+				else mutationColor(mutation)
 		end
 		state.lastMutation = mutation
 	end
 
-	TweenService:Create(
-		cropModel,
-		TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Scale = Vector3.new(targetScale, targetScale, targetScale) }
-	):Play()
+	local scaleValue = cropModel and cropModel:FindFirstChild("ScaleFactor")
+	if not rebuilt and scaleValue and scaleValue:IsA("NumberValue") then
+		TweenService:Create(
+			scaleValue,
+			TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Value = targetScale }
+		):Play()
+	end
 	local fruit = cropModel:FindFirstChild("Fruit")
 	if fruit and fruit:IsA("Part") then
 		fruit.Transparency = growth < 0.3 and 1 or 0
@@ -271,12 +372,11 @@ local function plotFromHit(instance: Instance?): Part?
 		return nil
 	end
 	local candidate = instance
-	if candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
-		return candidate
-	end
-	candidate = instance.Parent
-	if candidate and candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
-		return candidate
+	while candidate and candidate ~= folder do
+		if candidate:IsA("BasePart") and candidate.Name:match("^Plot%d+$") and candidate.Parent == folder then
+			return candidate :: Part
+		end
+		candidate = candidate.Parent
 	end
 	return nil
 end
@@ -310,8 +410,8 @@ local function onPlotClick(plot: Part)
 		if remote and remote:IsA("RemoteEvent") then
 			(remote :: RemoteEvent):FireServer(plot.Name)
 		end
-		ClientAudio.Play("water")
-		FloatingPopup.SpawnText(popupPos, "Splash!", Color3.fromRGB(120, 180, 255))
+		ClientAudio.Play("water", nil, 1.15)
+		FloatingPopup.SpawnText(popupPos, "+Speed!", Color3.fromRGB(120, 180, 255))
 	else
 		local remote = ClientRemotes.Get("HarvestPlant")
 		if remote and remote:IsA("RemoteEvent") then
@@ -357,37 +457,46 @@ local function onPlayerData(payload: any)
 	end
 end
 
+local observedPlotFolders: { [Instance]: boolean } = {}
+
+local function watchPlotFolder(plotFolder: Instance)
+	if observedPlotFolders[plotFolder] then
+		return
+	end
+	observedPlotFolders[plotFolder] = true
+
+	local function initializePlot(child: Instance)
+		if not child:IsA("Part") then
+			return
+		end
+		local cropName = child:GetAttribute("Crop")
+		local growth = child:GetAttribute("Growth")
+		local mutation = child:GetAttribute("Mutation")
+		updateVisual(
+			child,
+			if type(cropName) == "string" then cropName else nil,
+			if type(growth) == "number" then growth else 0,
+			child:GetAttribute("Watered") == true,
+			if type(mutation) == "string" then mutation else "Normal"
+		)
+	end
+
+	for _, child in ipairs(plotFolder:GetChildren()) do
+		initializePlot(child)
+	end
+	table.insert(connections, plotFolder.ChildAdded:Connect(initializePlot))
+end
+
 function FarmVisuals.Init()
 	local plotFolder = Workspace:FindFirstChild("GardenPlots")
 	if plotFolder then
-		for _, child in ipairs(plotFolder:GetChildren()) do
-			if child:IsA("Part") then
-				local cropName = child:GetAttribute("Crop")
-				local growth = child:GetAttribute("Growth")
-				local mutation = child:GetAttribute("Mutation")
-				updateVisual(
-					child,
-					if type(cropName) == "string" then cropName else nil,
-					if type(growth) == "number" then growth else 0,
-					false,
-					if type(mutation) == "string" then mutation else "Normal"
-				)
-			end
-		end
-		local childAdded = plotFolder.ChildAdded:Connect(function(child: Instance)
-			if child:IsA("Part") then
-				local cropName = child:GetAttribute("Crop")
-				updateVisual(
-					child,
-					if type(cropName) == "string" then cropName else nil,
-					0,
-					false,
-					"Normal"
-				)
-			end
-		end)
-		table.insert(connections, childAdded)
+		watchPlotFolder(plotFolder)
 	end
+	table.insert(connections, Workspace.ChildAdded:Connect(function(child: Instance)
+		if child.Name == "GardenPlots" and child:IsA("Folder") then
+			watchPlotFolder(child)
+		end
+	end))
 
 	local plotRemote = ClientRemotes.Get("PlotUpdated")
 	if plotRemote and plotRemote:IsA("RemoteEvent") then

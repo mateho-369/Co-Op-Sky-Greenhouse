@@ -8,7 +8,7 @@ Market for team-combo multiplied payouts. Built as the implementation of the
 supporting systems they reference.
 
 - **Genre:** Stress-free co-op tycoon / farming simulator (all ages)
-- **Avatar:** R15 only (required for the U.S. 18+ DevEx rate)
+- **Avatar:** R15 only (set in Studio experience settings)
 - **Engine:** Roblox Studio + Luau (`--!strict`), synced with Rojo
 
 ## Repository layout
@@ -21,7 +21,7 @@ src/
 ├── ReplicatedStorage/
 │   ├── Config/
 │   │   └── GameConfig.luau              All tunables: 8 crops, combo, plots,
-│   │                                   shop, weather, economy, tools, monetization
+│   │                                   pastel world, shop, weather, economy, tools
 │   └── Modules/
 │       ├── ClientRemotes.luau           Client-side remote accessor
 │       ├── ClientAudio.luau             SFX helper (no-ops until SoundIds set)
@@ -101,9 +101,12 @@ Open `src/ReplicatedStorage/Config/GameConfig.luau` and `ClientAudio.luau`:
    private server UI, which is the Roblox Plus earning path).
 2. **Audio** — replace the `rbxassetid://0` placeholders in
    `ClientAudio.luau` with real SoundIds. Until then, SFX silently no-op.
-3. **Geometry** — island, plots, cart, bridge and market zone positions live
-   in `GameConfig.Plots` / `GameConfig.Delivery`. Adjust to your place.
-4. **Balance** — crop costs, grow times, sell values, combo tiers, weather
+3. **Geometry and style** — island, six shared plots, service stands, cart,
+   juicer, bridge, palette, and lighting values live in `GameConfig`.
+4. **Studio settings** — set `Lighting.Technology` to `ShadowMap` and Avatar
+   Type to `R15` in Studio before publishing. The runtime scripts leave these
+   protected experience settings untouched; verify them directly in Studio.
+5. **Balance** — crop costs, grow times, sell values, combo tiers, weather
    durations, and tool costs are all centralized in `GameConfig`.
 
 ## Gameplay systems
@@ -116,11 +119,11 @@ Open `src/ReplicatedStorage/Config/GameConfig.luau` and `ClientAudio.luau`:
   plots) → harvest (Golden 3x / Galaxy 5x mutations during Starfall).
 - **Teamwork combo:** watering/harvesting/loading together within 10 seconds
   stacks the combo bar from x1.5 to x3.0; it decays back to 1.0 when idle.
-- **Delivery:** harvested crops drop bouncy pickups; collect crates, load
-  them onto the spring-suspended cart (it tips over harmlessly — dropped
-  crates never despawn and can be picked back up), drive to the Cloud Market
-  arch, and cash out: each crate pays `SellValue × 1.5` × team combo, split
-  across the whole team.
+- **Delivery:** harvested crops drop recoverable pickups. Convert raw fruit
+  crates into Sky Jam or Star Cakes at the Sky Juicer for 2.5x delivery value,
+  load up to six crates, and drive across the rainbow bridge to the Cloud
+  Market. Spilled crates remain recoverable; payouts include delivery and
+  team-combo multipliers and are shared across the team.
 - **Progression:** Copper → Gold → Rainbow tool tiers (coin purchases),
   Extra Plot Slots, and "Sky Ascension" rebirth at 1,000,000 Coins for a
   permanent +25% coin multiplier per rebirth.
@@ -136,8 +139,9 @@ Open `src/ReplicatedStorage/Config/GameConfig.luau` and `ClientAudio.luau`:
 - **No paid random items.** No loot boxes, mystery eggs, or paid gacha. Eggs
   and pets are earned through gameplay milestones, keeping the experience
   unlocked for all ages and avoiding `PaidRandomItems` regional restrictions.
-- Keep Studio Avatar Settings on **R15 only** for the U.S. 18+ DevEx rate
-  ($0.0054/Robux); R6 avatars make the experience ineligible.
+- Set Studio Avatar Settings to **R15 only** before publishing. Avatar type is
+  an experience setting, not a Rojo `StarterPlayer` property; R15 selection
+  does not itself guarantee eligibility for any platform program or payout.
 - The side menu's **Private Island** button either prompts a configured
   private-server pass or politely guides players to Roblox's private server
   UI — the path that earns up to 100 R$/subscriber for 60+ minute sessions
@@ -148,8 +152,13 @@ Open `src/ReplicatedStorage/Config/GameConfig.luau` and `ClientAudio.luau`:
 ## Playtest checklist
 
 1. `Test > Clients and Servers > 2 Players` in Studio.
-2. Verify: plant → water → progress ring fills → harvest awards coins →
-   combo badge fills when both players act within 10s → buy seeds → load
-   cart → drive to the market → payout toast + fireworks.
+2. Verify: plant → water → progress ring fills → harvest → collect a fruit
+   crate → convert it at the Sky Juicer → load cart → drive to market →
+   team payout toast + fireworks.
 3. Check the **Output** window for zero red errors, and confirm data survives
    a server restart (60s autosave + leave-time save).
+
+DataStore persistence requires a published experience and **Game Settings >
+Security > Enable Studio Access to API Services** for Studio tests. Without
+DataStore access, the game logs a `[CoOp] DataManager` warning and uses
+session-only player data.

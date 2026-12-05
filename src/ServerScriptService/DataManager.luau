@@ -26,8 +26,9 @@ export type PlayerData = {
 	basketLevel: number, -- harvest basket tier (1..3)
 	unlockedSeeds: { [string]: boolean },
 	seedInventory: { [string]: number },
-	crates: { [string]: number }, -- carried crop crates awaiting delivery
+	crates: { [string]: number }, -- raw crop crates and processed treats awaiting delivery
 	passFlags: PassFlags,
+	processedReceipts: { [string]: boolean },
 	unlockedPlots: number,
 	firstHarvestCompleted: boolean,
 }
@@ -37,6 +38,7 @@ local SAVE_INTERVAL_SECONDS = 60
 local MAX_SAVE_RETRIES = 3
 
 local sessions: { [Player]: PlayerData } = {}
+local loadingPlayers: { [Player]: boolean } = {}
 local dataStore: DataStore?
 local autosaveAccumulator = 0
 local initialized = false
@@ -54,6 +56,7 @@ local function defaultData(): PlayerData
 		seedInventory = { [starterSeed] = GameConfig.Economy.freeStarterSeedCount },
 		crates = {},
 		passFlags = {},
+		processedReceipts = {},
 		unlockedPlots = 0,
 		firstHarvestCompleted = false,
 	}
@@ -62,81 +65,89 @@ end
 local function normalize(raw: any): PlayerData
 	local data = defaultData()
 	if type(raw) == "table" then
-		local dataAny: any = data
-		for key, value in pairs(raw) do
-			if type(key) == "string" then
-				dataAny[key] = value
+		local function integer(value: any, default: number): number
+			if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+				return default
 			end
+			return math.max(0, math.floor(value))
 		end
-		local flagsAny: any = dataAny.passFlags
-		if type(flagsAny) == "table" then
-			for name, flag in pairs(flagsAny) do
-				if type(name) == "string" and type(flag) == "boolean" then
-					dataAny.passFlags[name] = flag
+
+		data.coins = integer(raw.coins, data.coins)
+		data.gems = integer(raw.gems, data.gems)
+		data.totalHarvests = integer(raw.totalHarvests, data.totalHarvests)
+		data.rebirths = integer(raw.rebirths, data.rebirths)
+		data.toolLevel = math.clamp(integer(raw.toolLevel, data.toolLevel), 1, 3)
+		data.basketLevel = math.clamp(integer(raw.basketLevel, data.basketLevel), 1, 3)
+		data.unlockedPlots = integer(raw.unlockedPlots, data.unlockedPlots)
+		data.firstHarvestCompleted = raw.firstHarvestCompleted == true
+
+		if type(raw.passFlags) == "table" then
+			for name, enabled in pairs(raw.passFlags) do
+				if type(name) == "string" and type(enabled) == "boolean"
+					and GameConfig.Monetization.passes[name] ~= nil
+				then
+					data.passFlags[name] = enabled
 				end
 			end
 		end
-		local seedsAny: any = dataAny.seedInventory
-		if type(seedsAny) == "table" then
-			for name, count in pairs(seedsAny) do
-				if type(name) == "string" and type(count) == "number" and count > 0 then
-					dataAny.seedInventory[name] = math.floor(count)
+		if type(raw.seedInventory) == "table" then
+			for name, count in pairs(raw.seedInventory) do
+				if type(name) == "string" and GameConfig.Crops[name] ~= nil then
+					local normalizedCount = integer(count, 0)
+					if normalizedCount > 0 then
+						data.seedInventory[name] = normalizedCount
+					end
 				end
 			end
 		end
-		local unlockedAny: any = dataAny.unlockedSeeds
-		if type(unlockedAny) == "table" then
-			for name, has in pairs(unlockedAny) do
-				if type(name) == "string" and type(has) == "boolean" then
-					dataAny.unlockedSeeds[name] = has
+		if type(raw.unlockedSeeds) == "table" then
+			for name, unlocked in pairs(raw.unlockedSeeds) do
+				if type(name) == "string" and type(unlocked) == "boolean"
+					and GameConfig.Crops[name] ~= nil
+				then
+					data.unlockedSeeds[name] = unlocked
 				end
 			end
 		end
-		local cratesAny: any = dataAny.crates
-		if type(cratesAny) == "table" then
-			for name, count in pairs(cratesAny) do
-				if type(name) == "string" and type(count) == "number" and count > 0 then
-					dataAny.crates[name] = math.floor(count)
+		if type(raw.crates) == "table" then
+			for name, count in pairs(raw.crates) do
+				if type(name) == "string" and GameConfig.GetCrateCropName(name) ~= nil then
+					local normalizedCount = integer(count, 0)
+					if normalizedCount > 0 then
+						data.crates[name] = normalizedCount
+					end
 				end
 			end
 		end
-		-- clamp core numbers into valid ranges
-		dataAny.coins = math.max(0, math.floor(dataAny.coins or 0))
-		dataAny.gems = math.max(0, math.floor(dataAny.gems or 0))
-		dataAny.totalHarvests = math.max(0, math.floor(dataAny.totalHarvests or 0))
-		dataAny.rebirths = math.max(0, math.floor(dataAny.rebirths or 0))
-		dataAny.toolLevel = math.clamp(math.floor(dataAny.toolLevel or 1), 1, 3)
-		dataAny.basketLevel = math.clamp(math.floor(dataAny.basketLevel or 1), 1, 3)
-		dataAny.unlockedPlots = math.max(0, math.floor(dataAny.unlockedPlots or 0))
-		dataAny.firstHarvestCompleted = dataAny.firstHarvestCompleted == true
-	end
-	-- never trust incoming nested tables to have the right shape
-	if type(data.passFlags) ~= "table" then
-		data.passFlags = {}
-	end
-	if type(data.seedInventory) ~= "table" then
-		data.seedInventory = {}
-	end
-	if type(data.unlockedSeeds) ~= "table" then
-		data.unlockedSeeds = {}
-	end
-	if type(data.crates) ~= "table" then
-		data.crates = {}
+		if type(raw.processedReceipts) == "table" then
+			for receiptId, processed in pairs(raw.processedReceipts) do
+				if type(receiptId) == "string" and processed == true then
+					data.processedReceipts[receiptId] = true
+				end
+			end
+		end
 	end
 	return data
 end
 
 local function saveWithRetry(player: Player, data: PlayerData): boolean
+	if not dataStore then
+		return false
+	end
 	local key = "player_" .. tostring(player.UserId)
+	local lastError: any = nil
 	for attempt = 1, MAX_SAVE_RETRIES do
-		local ok = pcall(function()
+		local ok, err = pcall(function()
 			dataStore:SetAsync(key, data)
 		end)
 		if ok then
 			return true
 		end
+		lastError = err
 		task.wait(0.5 * attempt)
 	end
+	warn("[CoOp] DataManager: save failed for " .. player.Name .. " after "
+		.. tostring(MAX_SAVE_RETRIES) .. " attempts: " .. tostring(lastError))
 	return false
 end
 
@@ -165,20 +176,44 @@ function DataManager.NotifyChanged(player: Player)
 end
 
 local function onPlayerAdded(player: Player)
+	if sessions[player] or loadingPlayers[player] then
+		return
+	end
+	print("[CoOp] DataManager: loading " .. player.Name)
+	loadingPlayers[player] = true
 	local raw: any
-	local ok = pcall(function()
-		raw = dataStore:GetAsync("player_" .. tostring(player.UserId))
-	end)
-	local data = normalize(ok and raw or nil)
+	if dataStore then
+		local ok, result = pcall(function()
+			return dataStore:GetAsync("player_" .. tostring(player.UserId))
+		end)
+		if ok then
+			raw = result
+		else
+			warn("[CoOp] DataManager: load failed for " .. player.Name
+				.. "; using session defaults: " .. tostring(result))
+		end
+	end
+	local data = normalize(raw)
+	loadingPlayers[player] = nil
+	if player.Parent ~= Players then
+		return
+	end
 	sessions[player] = data
-	if ok and raw then
+	print("[CoOp] DataManager: loaded " .. player.Name)
+	if dataStore and raw then
 		DataManager.SavePlayer(player)
 	end
+	task.defer(function()
+		if player.Parent == Players then
+			DataManager.NotifyChanged(player)
+		end
+	end)
 end
 
 local function onPlayerRemoving(player: Player)
 	DataManager.SavePlayer(player)
 	sessions[player] = nil
+	loadingPlayers[player] = nil
 end
 
 local function onGetPlayerData(player: Player): any
@@ -195,15 +230,28 @@ function DataManager.Init()
 	end
 	initialized = true
 	RemoteManager.Init()
-	dataStore = DataStoreService:GetDataStore(DATASTORE_NAME)
+	local storeOk, storeResult = pcall(function()
+		return DataStoreService:GetDataStore(DATASTORE_NAME)
+	end)
+	if storeOk then
+		dataStore = storeResult
+	else
+		warn("[CoOp] DataManager: DataStore unavailable; this server will use session-only data: "
+			.. tostring(storeResult))
+	end
 
 	local getPlayerData = RemoteManager.GetFunction("GetPlayerData")
 	if getPlayerData then
 		getPlayerData.OnServerInvoke = onGetPlayerData
 	end
 
-	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerAdded:Connect(function(player: Player)
+		task.spawn(onPlayerAdded, player)
+	end)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(onPlayerAdded, player)
+	end
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		autosaveAccumulator += dt
@@ -212,10 +260,18 @@ function DataManager.Init()
 			DataManager.SaveAll()
 		end
 	end)
+
+	game:BindToClose(function()
+		DataManager.SaveAll()
+	end)
 end
 
 function DataManager.GetData(player: Player): PlayerData?
-	return sessions[player]
+	local data = sessions[player]
+	if not data and initialized and player.Parent == Players and not loadingPlayers[player] then
+		task.spawn(onPlayerAdded, player)
+	end
+	return data
 end
 
 function DataManager.AddCoins(player: Player, amount: number): number?
@@ -303,6 +359,24 @@ function DataManager.RemoveCrate(player: Player, cropName: string): boolean
 	if data.crates[cropName] <= 0 then
 		data.crates[cropName] = nil
 	end
+	return true
+end
+
+function DataManager.ConvertCrate(player: Player, cropName: string, productName: string): boolean
+	local data = sessions[player]
+	if not data or not GameConfig.Crops[cropName] or not GameConfig.TreatProducts[productName] then
+		return false
+	end
+	local count = data.crates[cropName] or 0
+	if count <= 0 then
+		return false
+	end
+	data.crates[cropName] = count - 1
+	if data.crates[cropName] <= 0 then
+		data.crates[cropName] = nil
+	end
+	local treatCrate = productName .. "_" .. cropName
+	data.crates[treatCrate] = (data.crates[treatCrate] or 0) + 1
 	return true
 end
 

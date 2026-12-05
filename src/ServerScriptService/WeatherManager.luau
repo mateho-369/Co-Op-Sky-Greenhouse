@@ -6,6 +6,7 @@
 -- Rain and forced Starfall.
 
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
@@ -26,7 +27,7 @@ local function broadcast()
 			type = currentType,
 			boost = growthBoost,
 			expiresAt = expiresAt,
-			nextEventIn = math.max(0, nextEventAt - RunService.ServerTimeNow),
+			nextEventIn = math.max(0, nextEventAt - Workspace:GetServerTimeNow()),
 		})
 	end
 end
@@ -34,7 +35,7 @@ end
 local function setWeather(newType: string, duration: number, newBoost: number)
 	currentType = newType
 	growthBoost = newBoost
-	expiresAt = RunService.ServerTimeNow + duration
+	expiresAt = Workspace:GetServerTimeNow() + duration
 	broadcast()
 end
 
@@ -55,10 +56,10 @@ function WeatherManager.Init()
 	end
 	initialized = true
 	RemoteManager.Init()
-	nextEventAt = RunService.ServerTimeNow + GameConfig.Weather.intervalSeconds
+	nextEventAt = Workspace:GetServerTimeNow() + GameConfig.Weather.intervalSeconds
 
 	RunService.Heartbeat:Connect(function(_: number)
-		local now = RunService.ServerTimeNow
+		local now = Workspace:GetServerTimeNow()
 		if now >= nextEventAt then
 			nextEventAt = now + GameConfig.Weather.intervalSeconds
 			triggerRandomEvent()
@@ -89,12 +90,12 @@ end
 
 function WeatherManager.TriggerRainbowRain()
 	setWeather("RainbowRain", GameConfig.Weather.durations.rainbowRain, 3)
-	nextEventAt = RunService.ServerTimeNow + GameConfig.Weather.intervalSeconds
+	nextEventAt = Workspace:GetServerTimeNow() + GameConfig.Weather.intervalSeconds
 end
 
 function WeatherManager.TriggerStarfall()
 	setWeather("Starfall", GameConfig.Weather.durations.starfall, 1)
-	nextEventAt = RunService.ServerTimeNow + GameConfig.Weather.intervalSeconds
+	nextEventAt = Workspace:GetServerTimeNow() + GameConfig.Weather.intervalSeconds
 end
 
 return WeatherManager

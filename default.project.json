@@ -41,7 +41,7 @@
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
-        "$className": "Folder",
+        "$className": "StarterPlayerScripts",
         "FarmVisuals": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/FarmVisuals.client.luau"
         },

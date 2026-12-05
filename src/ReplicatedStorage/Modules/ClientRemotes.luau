@@ -16,6 +16,7 @@ local REMOTE_NAMES: { string } = {
 	"BuyTool",
 	"BuyDevProduct",
 	"PromptPrivateServer",
+	"OpenShop",
 	"PlayerDataUpdated",
 	"ComboUpdated",
 	"ShopRestocked",

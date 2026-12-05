@@ -18,6 +18,7 @@ local REMOTE_EVENTS: { string } = {
 	"BuyDevProduct",
 	"PromptPrivateServer",
 	-- server -> client pushes
+	"OpenShop",
 	"PlayerDataUpdated",
 	"ComboUpdated",
 	"ShopRestocked",
@@ -39,6 +40,14 @@ local initialized = false
 
 local function createRemote(name: string, isFunction: boolean): Instance
 	local className = if isFunction then "RemoteFunction" else "RemoteEvent"
+	local existing = if remoteFolder then remoteFolder:FindFirstChild(name) else nil
+	if existing and existing.ClassName == className then
+		return existing
+	end
+	if existing then
+		existing:Destroy()
+	end
+
 	local remote = Instance.new(className)
 	remote.Name = name
 	if remoteFolder then
@@ -53,7 +62,12 @@ function RemoteManager.Init(): Folder?
 	end
 	initialized = true
 
-	remoteFolder = ReplicatedStorage:FindFirstChild("Remotes")
+	local existingFolder = ReplicatedStorage:FindFirstChild("Remotes")
+	if existingFolder and existingFolder:IsA("Folder") then
+		remoteFolder = existingFolder
+	elseif existingFolder then
+		existingFolder:Destroy()
+	end
 	if not remoteFolder then
 		remoteFolder = Instance.new("Folder")
 		remoteFolder.Name = "Remotes"

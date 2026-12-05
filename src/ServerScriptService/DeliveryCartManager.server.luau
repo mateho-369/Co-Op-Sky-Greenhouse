@@ -21,15 +21,20 @@ export type CartCrate = {
 	part: Part,
 	crop: string,
 	constraint: ElasticConstraint?,
+	fallbackWeld: WeldConstraint?,
 	attached: boolean,
+	slotIndex: number,
 }
 
 local cartModel: Model?
 local cartBody: Part?
 local cartSeat: VehicleSeat?
-local bedAttachment: Attachment?
+local bedSlots: { Attachment } = {}
+local occupiedSlots: { [number]: boolean } = {}
 local cartCrates: { [Part]: CartCrate } = {}
 local marketZone: Part?
+local mixerGear: Part?
+local mixerRotation = 0
 local cashoutCooldown = 0
 local lastCartState = { crates = -1, driverUserId = -1 }
 local initialized = false
@@ -45,8 +50,45 @@ local function notify(player: Player?, message: string, kind: string)
 	end
 end
 
+local function withinDistance(player: Player, position: Vector3, maxDistance: number): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root ~= nil and root:IsA("BasePart") and (root.Position - position).Magnitude <= maxDistance
+end
+
+local function onMix(player: Player, productName: string)
+	if not GameConfig.TreatProducts[productName] or not withinDistance(
+		player,
+		GameConfig.Delivery.mixerPosition,
+		12
+	) then
+		return
+	end
+	local data = DataManager.GetData(player)
+	if not data then return end
+	local cropName: string?
+	for name, count in pairs(data.crates) do
+		if count > 0 and GameConfig.Crops[name] then
+			cropName = name
+			break
+		end
+	end
+	if not cropName then
+		notify(player, "Bring a harvested fruit crate to the Sky Juicer first.", "Info")
+		return
+	end
+	local product = GameConfig.TreatProducts[productName]
+	if not product then return end
+	if not DataManager.ConvertCrate(player, cropName, productName) then return end
+	DataManager.NotifyChanged(player)
+	notify(player, product.displayName .. " ready for the cart! 2.5x delivery value.", "Success")
+end
+
 local function updateCartState()
-	local driver: Player? = if cartSeat then cartSeat.Occupant else nil
+	local driver: Player? = nil
+	if cartSeat and cartSeat.Occupant then
+		driver = Players:GetPlayerFromCharacter(cartSeat.Occupant.Parent)
+	end
 	local count = 0
 	for _ in pairs(cartCrates) do
 		count += 1
@@ -66,88 +108,326 @@ local function updateCartState()
 end
 
 local function ensureMarket()
-	local existingZone = Workspace:FindFirstChild("CloudMarketZone")
-	if existingZone and existingZone:IsA("Part") then
-		marketZone = existingZone
-	else
-		local zone = Instance.new("Part")
-		zone.Name = "CloudMarketZone"
-		zone.Size = GameConfig.Delivery.marketZoneSize
-		zone.Position = GameConfig.Delivery.marketZone
-		zone.Anchored = true
-		zone.CanCollide = false
-		zone.Transparency = 1
-		zone:SetAttribute("Zone", "CloudMarket")
-		zone.Parent = Workspace
-		marketZone = zone
+	-- Destroy stale objects from .rbxlx before recreating
+	for _, name in ipairs({
+		"CloudMarketZone",
+		"RainbowBridge",
+		"CloudMarketPlatform",
+		"CloudMarketArch",
+		"MarketDecor",
+	}) do
+		local old = Workspace:FindFirstChild(name)
+		if old then old:Destroy() end
 	end
 
-	if not Workspace:FindFirstChild("RainbowBridge") then
-		local bridge = Instance.new("Part")
-		bridge.Name = "RainbowBridge"
-		bridge.Size = GameConfig.Delivery.bridgeSize
-		bridge.Position = GameConfig.Delivery.bridge
-		bridge.Material = Enum.Material.Concrete
-		bridge.Color = Color3.fromRGB(255, 130, 180)
-		bridge.Anchored = true
-		bridge.CanCollide = true
-		bridge.Parent = Workspace
+	local zone = Instance.new("Part")
+	zone.Name = "CloudMarketZone"
+	zone.Size = GameConfig.Delivery.marketZoneSize
+	zone.Position = GameConfig.Delivery.marketZone
+	zone.Anchored = true
+	zone.CanCollide = false
+	zone.Transparency = 1
+	zone:SetAttribute("Zone", "CloudMarket")
+	zone.Parent = Workspace
+	marketZone = zone
+
+	local bridge = Instance.new("Model")
+	bridge.Name = "RainbowBridge"
+	bridge.Parent = Workspace
+	local deck = Instance.new("Part")
+	deck.Name = "Deck"
+	deck.Size = GameConfig.Delivery.bridgeSize
+	deck.Position = GameConfig.Delivery.bridge
+	deck.Material = Enum.Material.SmoothPlastic
+	deck.Color = GameConfig.Visual.cloud
+	deck.Anchored = true
+	deck.CanCollide = true
+	deck.Parent = bridge
+	local stripeWidth = GameConfig.Delivery.bridgeSize.X / #GameConfig.Visual.bridge
+	for index, color in ipairs(GameConfig.Visual.bridge) do
+		local stripe = Instance.new("Part")
+		stripe.Name = "RainbowStripe" .. tostring(index)
+		stripe.Size = Vector3.new(stripeWidth + 0.04, 0.12, GameConfig.Delivery.bridgeSize.Z)
+		stripe.Position = Vector3.new(
+			GameConfig.Delivery.bridge.X - GameConfig.Delivery.bridgeSize.X / 2
+				+ stripeWidth * (index - 0.5),
+			GameConfig.Delivery.bridge.Y + 0.56,
+			GameConfig.Delivery.bridge.Z
+		)
+		stripe.Material = Enum.Material.Neon
+		stripe.Color = color
+		stripe.Transparency = 0.2
+		stripe.Anchored = true
+		stripe.CanCollide = false
+		stripe.Parent = bridge
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		for segment = 1, 8 do
+			local rail = Instance.new("Part")
+			rail.Name = "CloudGuardrail"
+			rail.Shape = Enum.PartType.Ball
+			rail.Size = Vector3.new(5, 4, 7)
+			rail.Position = Vector3.new(
+				GameConfig.Delivery.bridge.X + side * (GameConfig.Delivery.bridgeSize.X / 2 + 1.5),
+				GameConfig.World.islandTopY + 1.5,
+				GameConfig.Delivery.bridge.Z - 23 + (segment - 1) * 6.5
+			)
+			rail.Material = Enum.Material.SmoothPlastic
+			rail.Color = if segment % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud
+			rail.Anchored = true
+			rail.CanCollide = true
+			rail.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.25, 0.75)
+			rail.Parent = bridge
+		end
+	end
+	local bouncePad = Instance.new("Part")
+	bouncePad.Name = "CloudBouncePad"
+	bouncePad.Size = Vector3.new(58, 4, 58)
+	bouncePad.Position = Vector3.new(0, GameConfig.World.islandTopY - 26, GameConfig.Delivery.bridge.Z)
+	bouncePad.Material = Enum.Material.SmoothPlastic
+	bouncePad.Color = GameConfig.Visual.cloud
+	bouncePad.Transparency = 0.06
+	bouncePad.Anchored = true
+	bouncePad.CanCollide = true
+	bouncePad.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.25, 0.95)
+	bouncePad.Parent = bridge
+	local bounceCooldown: { [BasePart]: number } = {}
+	local function bounce(target: BasePart)
+		local now = os.clock()
+		if (bounceCooldown[target] or 0) > now then return end
+		bounceCooldown[target] = now + 0.75
+		local velocity = target.AssemblyLinearVelocity
+		target.AssemblyLinearVelocity = Vector3.new(velocity.X, math.max(velocity.Y, 52), velocity.Z)
+	end
+	bouncePad.Touched:Connect(function(hit: BasePart)
+		if hit:GetAttribute("NoDespawn") == true then
+			bounce(hit)
+			return
+		end
+		local character = hit:FindFirstAncestorOfClass("Model")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if humanoid and root and root:IsA("BasePart") and root.AssemblyLinearVelocity.Y < 15 then
+			bounce(root)
+		end
+	end)
+
+	if not Workspace:FindFirstChild("CloudMarketPlatform") then
+		local platform = Instance.new("Part")
+		platform.Name = "CloudMarketPlatform"
+		platform.Size = GameConfig.Delivery.marketZoneSize
+		platform.Position = GameConfig.Delivery.marketPlatform
+		platform.Material = Enum.Material.SmoothPlastic
+		platform.Color = Color3.fromRGB(205, 225, 255)
+		platform.Anchored = true
+		platform.CanCollide = true
+		platform.Parent = Workspace
 	end
 
 	if not Workspace:FindFirstChild("CloudMarketArch") then
-		local arch = Instance.new("Part")
+		local arch = Instance.new("Model")
 		arch.Name = "CloudMarketArch"
-		arch.Size = Vector3.new(14, 8, 2)
-		arch.Position = Vector3.new(0, 8, GameConfig.Delivery.marketZone.Z)
-		arch.Material = Enum.Material.Wood
-		arch.Color = Color3.fromRGB(255, 200, 120)
-		arch.Anchored = true
-		arch.CanCollide = true
+		for _, x in ipairs({ -8, 8 }) do
+			local pillar = Instance.new("Part")
+			pillar.Name = if x < 0 then "LeftPillar" else "RightPillar"
+			pillar.Size = Vector3.new(2, 8, 2)
+			pillar.Position = Vector3.new(x, GameConfig.World.islandTopY + 4, GameConfig.Delivery.marketZone.Z)
+			pillar.Material = Enum.Material.SmoothPlastic
+			pillar.Color = Color3.fromRGB(255, 200, 120)
+			pillar.Anchored = true
+			pillar.CanCollide = true
+			pillar.Parent = arch
+		end
+		local header = Instance.new("Part")
+		header.Name = "Header"
+		header.Size = Vector3.new(18, 2, 2)
+		header.Position = Vector3.new(0, GameConfig.World.islandTopY + 9, GameConfig.Delivery.marketZone.Z)
+		header.Material = Enum.Material.SmoothPlastic
+		header.Color = Color3.fromRGB(255, 200, 120)
+		header.Anchored = true
+		header.CanCollide = true
+		header.Parent = arch
+		local signGui = Instance.new("SurfaceGui")
+		signGui.Face = Enum.NormalId.Front
+		signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		signGui.PixelsPerStud = 40
+		signGui.Parent = header
+		local sign = Instance.new("TextLabel")
+		sign.Size = UDim2.fromScale(1, 1)
+		sign.BackgroundColor3 = GameConfig.Visual.wood
+		sign.Text = "CLOUD MARKET  ·  TEAM DELIVERY"
+		sign.TextColor3 = GameConfig.Visual.gold
+		sign.Font = Enum.Font.GothamBold
+		sign.TextScaled = true
+		sign.Parent = signGui
 		arch.Parent = Workspace
+	end
+	local marketDecor = Instance.new("Folder")
+	marketDecor.Name = "MarketDecor"
+	marketDecor.Parent = Workspace
+	local dropPad = Instance.new("Part")
+	dropPad.Name = "GoldenDropoffPad"
+	dropPad.Shape = Enum.PartType.Cylinder
+	dropPad.Size = Vector3.new(0.5, 22, 22)
+	dropPad.CFrame = CFrame.new(
+		GameConfig.Delivery.marketZone.X,
+		GameConfig.World.islandTopY + 0.25,
+		GameConfig.Delivery.marketZone.Z
+	) * CFrame.Angles(0, 0, math.rad(90))
+	dropPad.Material = Enum.Material.Neon
+	dropPad.Color = GameConfig.Visual.gold
+	dropPad.Transparency = 0.28
+	dropPad.Anchored = true
+	dropPad.CanCollide = false
+	dropPad.Parent = marketDecor
+	for _, x in ipairs({ -15, 15 }) do
+		local cannon = Instance.new("Part")
+		cannon.Name = "ConfettiCannon"
+		cannon.Size = Vector3.new(2, 4, 2)
+		cannon.Position = Vector3.new(x, GameConfig.World.islandTopY + 2, GameConfig.Delivery.marketZone.Z - 8)
+		cannon.Material = Enum.Material.SmoothPlastic
+		cannon.Color = GameConfig.Visual.blush
+		cannon.Anchored = true
+		cannon.CanCollide = false
+		cannon.Parent = marketDecor
 	end
 end
 
-local function addWheel(body: Part, bodyAttachment: Attachment, offsetX: number, offsetZ: number)
+local function ensureMixer()
+	local existing = Workspace:FindFirstChild("SkyJuicer")
+	if existing then existing:Destroy() end
+	local mixer = Instance.new("Model")
+	mixer.Name = "SkyJuicer"
+
+	local function part(
+		name: string,
+		size: Vector3,
+		position: Vector3,
+		color: Color3,
+		material: Enum.Material,
+		shape: Enum.PartType?
+	): Part
+		local item = Instance.new("Part")
+		item.Name = name
+		item.Size = size
+		item.Position = position
+		item.Color = color
+		item.Material = material
+		item.Anchored = true
+		item.CanCollide = true
+		if shape then item.Shape = shape end
+		item.Parent = mixer
+		return item
+	end
+
+	local center = GameConfig.Delivery.mixerPosition
+	part(
+		"BrassBase",
+		Vector3.new(10, 1, 8),
+		center + Vector3.new(0, -0.5, 0),
+		GameConfig.Visual.wood,
+		Enum.Material.SmoothPlastic,
+		nil
+	)
+	local glass = part(
+		"JuicerBowl",
+		Vector3.new(6, 5, 6),
+		center + Vector3.new(0, 3, 0),
+		GameConfig.Visual.cloud,
+		Enum.Material.SmoothPlastic,
+		Enum.PartType.Ball
+	)
+	glass.Transparency = 0.38
+	glass.CanCollide = false
+	part(
+		"GlowTube",
+		Vector3.new(1, 5, 1),
+		center + Vector3.new(0, 3, -3.2),
+		GameConfig.Visual.bridge[4],
+		Enum.Material.Neon,
+		nil
+	).CanCollide = false
+	local gear = part(
+		"SpinningGear",
+		Vector3.new(3, 0.6, 3),
+		center + Vector3.new(0, 1.5, 4),
+		GameConfig.Visual.gold,
+		Enum.Material.SmoothPlastic,
+		Enum.PartType.Cylinder
+	)
+	gear.CanCollide = false
+	mixerGear = gear
+
+	local sign = part(
+		"MixerSign",
+		Vector3.new(12, 2, 0.5),
+		center + Vector3.new(0, 7, 0),
+		GameConfig.Visual.wood,
+		Enum.Material.SmoothPlastic,
+		nil
+	)
+	local signGui = Instance.new("SurfaceGui")
+	signGui.Face = Enum.NormalId.Front
+	signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	signGui.PixelsPerStud = 40
+	signGui.Parent = sign
+	local signText = Instance.new("TextLabel")
+	signText.Size = UDim2.fromScale(1, 1)
+	signText.BackgroundTransparency = 1
+	signText.Text = "SKY JUICER  ·  2.5x VALUE"
+	signText.TextColor3 = GameConfig.Visual.gold
+	signText.Font = Enum.Font.GothamBold
+	signText.TextScaled = true
+	signText.Parent = signGui
+
+	for index, productName in ipairs({ "SkyJam", "StarCake" }) do
+		local x = if index == 1 then -4 else 4
+		local button = part(
+			productName .. "Button",
+			Vector3.new(2.5, 1, 2.5),
+			center + Vector3.new(x, 1, 0),
+			if index == 1 then GameConfig.Visual.gold else GameConfig.Visual.blush,
+			Enum.Material.SmoothPlastic,
+			Enum.PartType.Cylinder
+		)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = productName .. "Prompt"
+		prompt.ActionText = if index == 1 then "Make Sky Jam" else "Bake Star Cake"
+		prompt.ObjectText = "Sky Juicer"
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = button
+		prompt.Triggered:Connect(function(player: Player)
+			onMix(player, productName)
+		end)
+	end
+	mixer.Parent = Workspace
+end
+
+local function addWheel(body: Part, offsetX: number, offsetZ: number)
 	local wheel = Instance.new("Part")
 	wheel.Name = "Wheel"
 	wheel.Size = Vector3.new(1.6, 1.6, 0.6)
-	wheel.Position = body.Position + Vector3.new(offsetX, -1.4, offsetZ)
-	wheel.Material = Enum.Material.Metal
+	wheel.CFrame = body.CFrame * CFrame.new(offsetX, -1.4, offsetZ)
+	wheel.Material = Enum.Material.SmoothPlastic
 	wheel.Color = Color3.fromRGB(60, 60, 70)
-	wheel.CanCollide = true
+	wheel.CanCollide = false
 	wheel.Anchored = false
 	wheel.Parent = cartModel
 
-	local wheelAttachment = Instance.new("Attachment")
-	wheelAttachment.Parent = wheel
-
-	local align = Instance.new("AlignOrientation")
-	align.Attachment = wheelAttachment
-	align.RefAttachment = bodyAttachment
-	align.Parent = body
-
-	-- optional bouncy spring suspension (goofy physics comedy); the cart
-	-- still drives fine if this fails
-	pcall(function()
-		local spring = Instance.new("ElasticConstraint")
-		spring.Attachment0 = bodyAttachment
-		spring.Attachment1 = wheelAttachment
-		spring.Stiffness = 0.35
-		spring.Damping = 0.25
-		spring.Visible = false
-		spring.Parent = cartModel
-	end)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = body
+	weld.Part1 = wheel
+	weld.Parent = body
 end
 
 local function ensureCart()
 	local existing = Workspace:FindFirstChild("DeliveryCart")
-	if existing and existing:IsA("Model") then
-		cartModel = existing
-		cartBody = existing:FindFirstChild("Body") :: Part?
-		cartSeat = existing:FindFirstChild("Seat") :: VehicleSeat?
-		bedAttachment = existing:FindFirstChild("BedAttachment") :: Attachment?
-		return
-	end
+	if existing then existing:Destroy() end
+	bedSlots = {}
+	occupiedSlots = {}
+	cartCrates = {}
 
 	cartModel = Instance.new("Model")
 	cartModel.Name = "DeliveryCart"
@@ -155,8 +435,8 @@ local function ensureCart()
 	local body = Instance.new("Part")
 	body.Name = "Body"
 	body.Size = Vector3.new(6, 2, 10)
-	body.Position = GameConfig.Delivery.cartSpawn
-	body.Material = Enum.Material.Wood
+	body.CFrame = CFrame.new(GameConfig.Delivery.cartSpawn) * CFrame.Angles(0, math.pi, 0)
+	body.Material = Enum.Material.SmoothPlastic
 	body.Color = Color3.fromRGB(160, 110, 60)
 	body.CanCollide = true
 	body.Anchored = false
@@ -167,66 +447,145 @@ local function ensureCart()
 	seat.Name = "Seat"
 	seat.Size = Vector3.new(1.5, 1, 1.5)
 	seat.CFrame = body.CFrame * CFrame.new(0, 1.5, -2.5)
+	seat.CanCollide = false
 	seat.Parent = cartModel
 	cartSeat = seat
 
-	bedAttachment = Instance.new("Attachment")
-	bedAttachment.Name = "BedAttachment"
-	bedAttachment.CFrame = body.CFrame * CFrame.new(0, 1.5, 2)
-	bedAttachment.Parent = body
+	local seatWeld = Instance.new("WeldConstraint")
+	seatWeld.Part0 = body
+	seatWeld.Part1 = seat
+	seatWeld.Parent = body
 
-	addWheel(body, bedAttachment, -2.5, 3.5)
-	addWheel(body, bedAttachment, 2.5, 3.5)
-	addWheel(body, bedAttachment, -2.5, -3.5)
-	addWheel(body, bedAttachment, 2.5, -3.5)
+	local slotPositions = {
+		Vector3.new(-1.25, 1.2, -2.7),
+		Vector3.new(1.25, 1.2, -2.7),
+		Vector3.new(-1.25, 1.2, 0),
+		Vector3.new(1.25, 1.2, 0),
+		Vector3.new(-1.25, 1.2, 2.7),
+		Vector3.new(1.25, 1.2, 2.7),
+	}
+	for index, position in ipairs(slotPositions) do
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "BedSlot" .. tostring(index)
+		attachment.CFrame = CFrame.new(position)
+		attachment.Parent = body
+		table.insert(bedSlots, attachment)
 
+		local marker = Instance.new("Part")
+		marker.Name = "CrateSlot" .. tostring(index)
+		marker.Size = Vector3.new(2.2, 0.12, 2.2)
+		marker.CFrame = body.CFrame * CFrame.new(position.X, 1.04, position.Z)
+		marker.Material = Enum.Material.Neon
+		marker.Color = GameConfig.Visual.gold
+		marker.Transparency = 0.45
+		marker.Anchored = false
+		marker.CanCollide = false
+		marker.Massless = true
+		marker.Parent = cartModel
+		local markerWeld = Instance.new("WeldConstraint")
+		markerWeld.Part0 = body
+		markerWeld.Part1 = marker
+		markerWeld.Parent = marker
+	end
+
+	addWheel(body, -2.5, 3.5)
+	addWheel(body, 2.5, 3.5)
+	addWheel(body, -2.5, -3.5)
+	addWheel(body, 2.5, -3.5)
+
+	cartModel.PrimaryPart = body
 	cartModel.Parent = Workspace
+	body:SetNetworkOwner(nil)
 end
 
-local function spawnCartCrate(cropName: string)
-	if not cartBody or not cartModel or not bedAttachment then
-		return
+local function spawnCartCrate(crateName: string): boolean
+	if not cartBody or not cartModel or #bedSlots == 0 then
+		return false
 	end
+	local cropName = GameConfig.GetCrateCropName(crateName)
+	if not cropName then return false end
 	local crop = GameConfig.Crops[cropName]
 	if not crop then
-		return
+		return false
+	end
+	local slotIndex: number? = nil
+	for index = 1, #bedSlots do
+		if not occupiedSlots[index] then
+			slotIndex = index
+			break
+		end
+	end
+	if not slotIndex then return false end
+
+	local productName = GameConfig.GetTreatProduct(crateName)
+	local crateColor = crop.color
+	if productName == "SkyJam" then
+		crateColor = GameConfig.Visual.gold
+	elseif productName == "StarCake" then
+		crateColor = GameConfig.Visual.blush
 	end
 	local part = Instance.new("Part")
-	part.Name = "CartCrate_" .. cropName
+	part.Name = "CartCrate_" .. crateName
 	part.Size = Vector3.new(2.5, 2.5, 2.5)
-	part.Position = cartBody.Position + Vector3.new(0, 3, 0)
+	part.CFrame = bedSlots[slotIndex].WorldCFrame * CFrame.new(0, 1.3, 0)
 	part.Material = Enum.Material.Neon
-	part.Color = crop.color
+	part.Color = crateColor
 	part.CanCollide = true
 	part.Anchored = false
-	part:SetAttribute("CartCrate", cropName)
+	part:SetAttribute("CartCrate", crateName)
 	part:SetAttribute("NoDespawn", true)
 
 	local attachment = Instance.new("Attachment")
+	attachment.CFrame = CFrame.new(0, -1.3, 0)
 	attachment.Parent = part
+	part.Parent = Workspace
 
 	local constraint: ElasticConstraint? = nil
+	local fallbackWeld: WeldConstraint? = nil
 	local attached = false
-	local ok = pcall(function()
+	local ok, springResult = pcall(function()
 		local spring = Instance.new("ElasticConstraint")
-		spring.Attachment0 = bedAttachment
+		spring.Attachment0 = bedSlots[slotIndex]
 		spring.Attachment1 = attachment
 		spring.Stiffness = 0.55
 		spring.Damping = 0.2
 		spring.Visible = false
 		spring.Parent = cartModel
-		constraint = spring
-		attached = true
+		return spring
 	end)
-	if not ok or not attached then
-		-- fallback: the crate follows the cart and cannot fall off
-		part.Parent = cartBody
+	if ok then
+		constraint = springResult :: ElasticConstraint
 		attached = true
 	else
-		part.Parent = Workspace
+		local weldOk, weldResult = pcall(function()
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = cartBody
+			weld.Part1 = part
+			weld.Parent = cartModel
+			return weld
+		end)
+		if weldOk then
+			fallbackWeld = weldResult :: WeldConstraint
+			attached = true
+		else
+			warn("[CoOp] DeliveryCartManager: crate attachment failed: " .. tostring(weldResult))
+		end
 	end
-	cartCrates[part] = { part = part, crop = cropName, constraint = constraint, attached = attached }
+	if not attached then
+		part:Destroy()
+		return false
+	end
+	occupiedSlots[slotIndex] = true
+	cartCrates[part] = {
+		part = part,
+		crop = crateName,
+		constraint = constraint,
+		fallbackWeld = fallbackWeld,
+		attached = attached,
+		slotIndex = slotIndex,
+	}
 	updateCartState()
+	return true
 end
 
 local function onLoadCart(player: Player)
@@ -259,23 +618,59 @@ local function onLoadCart(player: Player)
 	if not DataManager.RemoveCrate(player, cropName) then
 		return
 	end
-	spawnCartCrate(cropName)
+	if not spawnCartCrate(cropName) then
+		DataManager.AddCrate(player, cropName)
+		notify(player, "The cart could not load that crate. It is still in your inventory.", "Warning")
+		return
+	end
+	TeamSessionManager.BumpCombo(player, "load")
+	DataManager.NotifyChanged(player)
 end
 
 local function ensureLoadPrompt()
-	if not cartBody or cartBody:FindFirstChild("LoadPrompt") then
+	if not cartBody then
 		return
 	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "LoadPrompt"
+	local existingPrompt = cartBody:FindFirstChild("LoadPrompt")
+	local prompt: ProximityPrompt
+	if existingPrompt and existingPrompt:IsA("ProximityPrompt") then
+		prompt = existingPrompt
+	else
+		if existingPrompt then
+			existingPrompt:Destroy()
+		end
+		prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "LoadPrompt"
+		prompt.Parent = cartBody
+	end
 	prompt.ActionText = "Load Crate"
 	prompt.ObjectText = "cart bed"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 12
-	prompt.Parent = cartBody
-	prompt.Triggered:Connect(function(player: Player)
-		onLoadCart(player)
-	end)
+	prompt.RequiresLineOfSight = false
+	if prompt:GetAttribute("LoadHandlerConnected") ~= true then
+		prompt:SetAttribute("LoadHandlerConnected", true)
+		prompt.Triggered:Connect(onLoadCart)
+	end
+end
+
+local function onPickupGroundCrate(player: Player, part: Part)
+	if not part.Parent or part:GetAttribute("Collected") == true then
+		return
+	end
+	local crateName = part:GetAttribute("CartCrate")
+	if type(crateName) ~= "string" or not GameConfig.GetCrateCropName(crateName) then
+		return
+	end
+	local data = DataManager.GetData(player)
+	if not data then
+		return
+	end
+	part:SetAttribute("Collected", true)
+	DataManager.AddCrate(player, crateName)
+	DataManager.NotifyChanged(player)
+	notify(player, "Crate recovered!", "Success")
+	part:Destroy()
 end
 
 local function ensurePickupPrompt(part: Part)
@@ -294,20 +689,6 @@ local function ensurePickupPrompt(part: Part)
 	end)
 end
 
-local function onPickupGroundCrate(player: Player, part: Part)
-	local cropName = part:GetAttribute("CartCrate")
-	if type(cropName) ~= "string" then
-		return
-	end
-	local data = DataManager.GetData(player)
-	if not data then
-		return
-	end
-	DataManager.AddCrate(player, cropName)
-	notify(player, "Crate recovered!", "Success")
-	part:Destroy()
-end
-
 local function detachCrate(part: Part)
 	local crate = cartCrates[part]
 	if not crate then
@@ -318,7 +699,12 @@ local function detachCrate(part: Part)
 			crate.constraint:Destroy()
 		end)
 	end
+	if crate.fallbackWeld then
+		crate.fallbackWeld:Destroy()
+	end
+	occupiedSlots[crate.slotIndex] = nil
 	crate.constraint = nil
+	crate.fallbackWeld = nil
 	cartCrates[part] = nil
 	part:SetAttribute("Dropped", true)
 	ensurePickupPrompt(part)
@@ -339,8 +725,8 @@ local function spawnFireworks()
 			part.CanCollide = false
 			local emitter = Instance.new("ParticleEmitter")
 			emitter.Rate = 40
-			emitter.Lifetime = NumberSequence.new(1, 2)
-			emitter.Speed = NumberSequence.new(4, 10)
+			emitter.Lifetime = NumberRange.new(1, 2)
+			emitter.Speed = NumberRange.new(4, 10)
 			emitter.Size = NumberSequence.new(0.2, 0.6)
 			emitter.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120))
 			emitter.Transparency = NumberSequence.new(0, 1)
@@ -357,9 +743,12 @@ local function cashout()
 	local count = 0
 	local baseTotal = 0
 	for _, crate in pairs(cartCrates) do
-		local crop = GameConfig.Crops[crate.crop]
+		local cropName = GameConfig.GetCrateCropName(crate.crop)
+		local crop = if cropName then GameConfig.Crops[cropName] else nil
 		if crop then
-			baseTotal += crop.sellValue * GameConfig.Economy.deliveryBonusMultiplier
+			baseTotal += crop.sellValue
+				* GameConfig.Economy.deliveryBonusMultiplier
+				* GameConfig.GetCrateValueMultiplier(crate.crop)
 		end
 		count += 1
 	end
@@ -381,19 +770,35 @@ local function cashout()
 
 	local combo = TeamSessionManager.GetMultiplier()
 	local total = math.floor(baseTotal * combo)
-	local online = TeamSessionManager.GetOnlinePlayers()
-	local share = math.floor(total / math.max(1, #online))
-	for _, player in ipairs(online) do
-		DataManager.AddCoins(player, share)
+	local recipients: { Player } = {}
+	for _, player in ipairs(TeamSessionManager.GetOnlinePlayers()) do
+		if DataManager.GetData(player) then
+			table.insert(recipients, player)
+		end
+	end
+	if #recipients == 0 then
+		return
+	end
+	cashoutCooldown = GameConfig.Delivery.cashoutCooldownSeconds
+	local share = math.floor(total / math.max(1, #recipients))
+	local remainder = total - share * #recipients
+	for index, player in ipairs(recipients) do
+		DataManager.AddCoins(player, share + if index == 1 then remainder else 0)
+		DataManager.NotifyChanged(player)
 	end
 
 	for part in pairs(cartCrates) do
 		part:Destroy()
 	end
 	cartCrates = {}
-	cashoutCooldown = GameConfig.Delivery.cashoutCooldownSeconds
+	occupiedSlots = {}
 	updateCartState()
 	spawnFireworks()
+	task.spawn(function()
+		for _, player in ipairs(recipients) do
+			DataManager.SavePlayer(player)
+		end
+	end)
 
 	local event = RemoteManager.GetEvent("CartUpdated")
 	if event then
@@ -408,6 +813,10 @@ local function cashout()
 end
 
 local function onHeartbeat(dt: number)
+	mixerRotation += dt * 1.5
+	if mixerGear and mixerGear.Parent then
+		mixerGear.CFrame = CFrame.new(mixerGear.Position) * CFrame.Angles(0, mixerRotation, 0)
+	end
 	if cashoutCooldown > 0 then
 		cashoutCooldown -= dt
 	end
@@ -415,8 +824,29 @@ local function onHeartbeat(dt: number)
 		return
 	end
 
+	if cartSeat then
+		local throttle = cartSeat.ThrottleFloat
+		local forward = Vector3.new(cartBody.CFrame.LookVector.X, 0, cartBody.CFrame.LookVector.Z)
+		local velocity = cartBody.AssemblyLinearVelocity
+		if forward.Magnitude > 0 then
+			forward = forward.Unit
+		end
+		cartBody.AssemblyLinearVelocity = Vector3.new(
+			forward.X * throttle * GameConfig.Delivery.cartDriveSpeed,
+			velocity.Y,
+			forward.Z * throttle * GameConfig.Delivery.cartDriveSpeed
+		)
+		cartBody.AssemblyAngularVelocity = Vector3.new(
+			0,
+			cartSeat.SteerFloat * GameConfig.Delivery.cartTurnSpeed,
+			0
+		)
+	end
+
 	for part in pairs(cartCrates) do
 		if not part.Parent then
+			local crate = cartCrates[part]
+			if crate then occupiedSlots[crate.slotIndex] = nil end
 			cartCrates[part] = nil
 		else
 			local position = part.Position
@@ -451,6 +881,7 @@ function DeliveryCartManager.Init()
 	TeamSessionManager.Init()
 
 	ensureMarket()
+	ensureMixer()
 	ensureCart()
 	ensureLoadPrompt()
 
@@ -460,5 +891,7 @@ end
 local ok, e = pcall(DeliveryCartManager.Init)
 if not ok then
 	warn("[CoOp] DeliveryCartManager.Init threw: " .. tostring(e))
+else
+	print("[CoOp] DeliveryCartManager: boot complete")
 end
 return DeliveryCartManager

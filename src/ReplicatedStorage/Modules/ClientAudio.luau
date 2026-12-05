@@ -38,7 +38,7 @@ local function getSound(name: string): Sound
 	return sound
 end
 
-function ClientAudio.Play(name: string, volume: number?)
+function ClientAudio.Play(name: string, volume: number?, playbackSpeed: number?)
 	if muted then
 		return
 	end
@@ -50,6 +50,9 @@ function ClientAudio.Play(name: string, volume: number?)
 	sound.SoundId = id
 	if volume ~= nil then
 		sound.Volume = volume
+	end
+	if playbackSpeed ~= nil then
+		sound.PlaybackSpeed = playbackSpeed
 	end
 	sound:Play()
 end

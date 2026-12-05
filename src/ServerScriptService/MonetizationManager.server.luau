@@ -10,7 +10,6 @@
 
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
-local PassService = game:GetService("PassService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
@@ -38,14 +37,16 @@ local function notify(player: Player, message: string, kind: string)
 	end
 end
 
-local function fetchInfo(id: number): ProductInfo?
+local function fetchInfo(id: number, infoType: Enum.InfoType): ProductInfo?
 	if id <= 0 then
 		return nil
 	end
 	local ok, info = pcall(function()
-		return MarketplaceService:GetProductInfoAsync(id)
+		return MarketplaceService:GetProductInfoAsync(id, infoType)
 	end)
 	if not ok or type(info) ~= "table" then
+		warn("[CoOp] MonetizationManager: failed to resolve configured product "
+			.. tostring(id) .. ": " .. tostring(info))
 		return nil
 	end
 	local raw: any = info
@@ -59,24 +60,27 @@ end
 
 local function buildCatalog()
 	for name, entry in pairs(GameConfig.Monetization.passes) do
-		local info = fetchInfo(entry.productId)
+		local info = fetchInfo(entry.productId, Enum.InfoType.GamePass)
 		if info then
 			passInfos[name] = info
 		end
 	end
 	for name, entry in pairs(GameConfig.Monetization.products) do
-		local info = fetchInfo(entry.productId)
+		local info = fetchInfo(entry.productId, Enum.InfoType.Product)
 		if info then
 			productInfos[name] = info
 		end
 	end
 end
 
-local function onPassBought(player: Player, passId: number)
+local function onPassBought(player: Player, passId: number, wasPurchased: boolean)
+	if not wasPurchased then
+		return
+	end
 	for name, info in pairs(passInfos) do
 		if info.id == passId then
 			local data = DataManager.GetData(player)
-			if data then
+			if data and not data.passFlags[name] then
 				data.passFlags[name] = true
 				if name == "ExtraPlotSlot" then
 					data.unlockedPlots = (data.unlockedPlots or 0) + 1
@@ -93,40 +97,83 @@ end
 local function onBuyDevProduct(player: Player, productName: string)
 	local info = productInfos[productName]
 	if not info then
+		notify(player, "That purchase is not configured yet.", "Info")
 		return
 	end
-	local purchased = false
-	local ok = pcall(function()
-		purchased = MarketplaceService:PromptProductAsync(player, info.id)
+	local ok, err = pcall(function()
+		MarketplaceService:PromptProductPurchase(player, info.id)
 	end)
-	if not ok or not purchased then
-		return
+	if not ok then
+		warn("[CoOp] MonetizationManager: product prompt failed: " .. tostring(err))
+	end
+end
+
+local processingReceipts: { [string]: boolean } = {}
+
+local function processReceipt(receiptInfo: any): Enum.ProductPurchaseDecision
+	local productName: string? = nil
+	for name, info in pairs(productInfos) do
+		if info.id == receiptInfo.ProductId then
+			productName = name
+			break
+		end
+	end
+	if not productName then
+		warn("[CoOp] MonetizationManager: receipt references an unconfigured product "
+			.. tostring(receiptInfo.ProductId))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local data = DataManager.GetData(player)
+	if not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local purchaseId = tostring(receiptInfo.PurchaseId)
+	if data.processedReceipts[purchaseId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	if processingReceipts[purchaseId] then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	processingReceipts[purchaseId] = true
+
+	local originalCoins = data.coins
+	if productName == "StarterCoinPack" then
+		data.coins += GameConfig.Monetization.products.StarterCoinPack.coins or 0
+	end
+	data.processedReceipts[purchaseId] = true
+	if not DataManager.SavePlayer(player) then
+		data.coins = originalCoins
+		data.processedReceipts[purchaseId] = nil
+		processingReceipts[purchaseId] = nil
+		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
 	if productName == "TriggerRainbowRain" then
 		WeatherManager.TriggerRainbowRain()
 	elseif productName == "TriggerStarfallEvent" then
 		WeatherManager.TriggerStarfall()
-	elseif productName == "StarterCoinPack" then
-		local data = DataManager.GetData(player)
-		if data then
-			DataManager.AddCoins(player, GameConfig.Monetization.products.StarterCoinPack.coins :: number)
-			DataManager.NotifyChanged(player)
-			DataManager.SavePlayer(player)
-		end
 	end
+	DataManager.NotifyChanged(player)
 	notify(player, "Purchase complete — thank you for supporting the game!", "Success")
+	processingReceipts[purchaseId] = nil
+	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 local function onPromptPrivateServer(player: Player)
 	local passId = GameConfig.Monetization.privateServerPassId
 	if passId > 0 then
 		local ok = pcall(function()
-			MarketplaceService:PromptGamePassPurchaseAsync(player, passId)
+			MarketplaceService:PromptGamePassPurchase(player, passId)
 		end)
 		if ok then
 			return
 		end
+		warn("[CoOp] MonetizationManager: private-server pass prompt failed")
 	end
 	-- No pass configured: politely guide the player to Roblox's built-in
 	-- private server UI. Roblox Plus subscribers playing 60+ minutes in
@@ -158,7 +205,8 @@ function MonetizationManager.Init()
 
 	buildCatalog()
 
-	PassService.BoughtGamePassAsync:Connect(onPassBought)
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(onPassBought)
+	MarketplaceService.ProcessReceipt = processReceipt
 
 	local buyEvent = RemoteManager.GetEvent("BuyDevProduct")
 	if buyEvent then
