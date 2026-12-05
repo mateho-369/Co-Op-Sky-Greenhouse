@@ -300,9 +300,14 @@ local function updateTopBar()
 	rebirthLbl.Text = "🔁 x" .. tostring(playerData.rebirths)
 	comboBadge.Text = if comboMultiplier > 1 then "⚡ x"..tostring(comboMultiplier) else ""
 	if weatherType == "SunnyBoost" then weatherLbl.Text = "☀ Sunny x2"
+	elseif weatherType == "SuperSun" then weatherLbl.Text = "🔆 Super Sun x3"
 	elseif weatherType == "RainbowRain" then weatherLbl.Text = "🌈 Rainbow x3"
+	elseif weatherType == "GalaxyRain" then weatherLbl.Text = "🌌 Galaxy x3"
 	elseif weatherType == "BubbleRain"  then weatherLbl.Text = "💧 Bubble Rain"
+	elseif weatherType == "DoubleRain"  then weatherLbl.Text = "🌧 Double Rain"
 	elseif weatherType == "Starfall"    then weatherLbl.Text = "✨ Starfall!"
+	elseif weatherType == "GoldenStarfall" then weatherLbl.Text = "⭐ Golden Starfall!"
+	elseif weatherType == "CosmicStorm" then weatherLbl.Text = "🌠 Cosmic Storm x4!"
 	else weatherLbl.Text = "" end
 end
 
@@ -410,6 +415,10 @@ local function buildWorldStore(tab: string)
 		buildWeatherShop()
 		return
 	end
+	if tab == "consumables" then
+		buildConsumables()
+		return
+	end
 	-- Item tab: show seeds + a note to visit the in-world World Store.
 	local intro = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(255,230,200), 0, 12)
 	intro.LayoutOrder = 0
@@ -443,6 +452,51 @@ local function buildWorldStore(tab: string)
 	weatherBtn.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
 		buildWeatherShop()
+	end)
+
+	local consumablesRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,235,200), 0, 12)
+	consumablesRow.LayoutOrder = #GameConfig.CropList + 3
+	label(consumablesRow, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	label(consumablesRow, "Buy and instantly use powerful boosts.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(120,80,30), 15)
+	local consumablesBtn = button(consumablesRow, "Open Consumables", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,160,60))
+	consumablesBtn.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildConsumables()
+	end)
+end
+
+local function buildConsumables()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,210), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	label(intro, "Buy and use instantly. Cooldowns apply after each use.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(120,80,30), 15)
+
+	for index, item in ipairs(GameConfig.Consumables.items) do
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,245,220), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(120,70,20), 17)
+		label(row, item.description .. " (cooldown: " .. tostring(item.cooldownSeconds or 0) .. "s)",
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(120,90,50), 14)
+		local useB = button(row, "Buy & Use (" .. tostring(item.cost) .. "c)", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,150,60))
+		useB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("UseConsumable")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(item.key)
+			end
+			ClientAudio.Play("purchase")
+		end)
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.Consumables.items + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
 	end)
 end
 

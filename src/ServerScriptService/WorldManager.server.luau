@@ -134,6 +134,46 @@ local function buildLobby()
 		end
 	end
 
+	-- Bushes around the lobby edges for greenery
+	for index, pos in ipairs({
+		Vector3.new(-30, 0, -96), Vector3.new(30, 0, -96),
+		Vector3.new(-34, 0, -110), Vector3.new(34, 0, -110),
+		Vector3.new(-30, 0, -124), Vector3.new(30, 0, -124),
+	}) do
+		decorPart(lobby, "LobbyBush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
+			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 0.8, cfg.lobbyCenter.Z + pos.Z),
+			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+	end
+
+	-- Flower beds along the lobby center for color (a lot of little things)
+	local flowerColors = {
+		Color3.fromRGB(255, 100, 130), Color3.fromRGB(255, 200, 80),
+		Color3.fromRGB(200, 120, 255), Color3.fromRGB(255, 140, 60),
+		Color3.fromRGB(120, 200, 255), Color3.fromRGB(255, 180, 200),
+	}
+	for index = 1, 18 do
+		local fx = math.random(-30, 30)
+		local fz = math.random(-120, -96)
+		decorPart(lobby, "LobbyFlower" .. tostring(index), Vector3.new(0.5, 0.5, 0.5),
+			CFrame.new(cfg.lobbyCenter.X + fx, topY + 0.3, cfg.lobbyCenter.Z + fz),
+			flowerColors[math.random(1, #flowerColors)], Enum.Material.Neon, false, Enum.PartType.Ball)
+	end
+
+	-- Lanterns along the lobby for warm ambient light (a lot of lights)
+	for index, pos in ipairs({
+		Vector3.new(-18, 0, -100), Vector3.new(18, 0, -100),
+		Vector3.new(-18, 0, -110), Vector3.new(18, 0, -110),
+		Vector3.new(-18, 0, -120), Vector3.new(18, 0, -120),
+		Vector3.new(0, 0, -118),
+	}) do
+		decorPart(lobby, "LobbyPost" .. tostring(index), Vector3.new(0.3, 3, 0.3),
+			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 1.5, cfg.lobbyCenter.Z + pos.Z),
+			GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true)
+		decorPart(lobby, "LobbyLantern" .. tostring(index), Vector3.new(1, 1, 1),
+			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 3.2, cfg.lobbyCenter.Z + pos.Z),
+			GameConfig.Visual.gold, Enum.Material.Neon, false, Enum.PartType.Ball)
+	end
+
 	-- Cloud supports under the lobby
 	for index, pos in ipairs({
 		Vector3.new(-30, 0, -110), Vector3.new(30, 0, -110),

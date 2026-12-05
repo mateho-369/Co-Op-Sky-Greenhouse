@@ -18,6 +18,7 @@ local REMOTE_NAMES: { string } = {
 	"PromptPrivateServer",
 	"BuyWeather",
 	"ActivateWeather",
+	"UseConsumable",
 	"RequestTrade",
 	"RespondTrade",
 	"SetTradeOffer",

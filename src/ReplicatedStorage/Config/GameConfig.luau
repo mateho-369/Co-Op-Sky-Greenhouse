@@ -157,37 +157,60 @@ local function makeCrop(
 	}
 end
 
--- The 8 crops from the design document, ordered from common to rare.
+-- 20 crops, ordered from common to legendary. More items = more things to
+-- plant, harvest, mutate, sell, and trade. Every system (shop, plant, grow,
+-- harvest, mutation, cart, crate, data) keys off the crop name, so new
+-- crops are picked up automatically with no data-loss risk.
 local crops: { [string]: CropData } = {
-	Sunberry = makeCrop("Sunberry", 10, 15, 40, 255, 215, 0), -- common
-	Glowmelon = makeCrop("Glowmelon", 20, 25, 90, 120, 255, 140), -- common
-	Cloudpuff = makeCrop("Cloudpuff", 25, 30, 110, 200, 180, 255), -- common
-	Honeydew = makeCrop("Honeydew", 35, 40, 160, 180, 255, 170), -- uncommon
-	Moonbean = makeCrop("Moonbean", 50, 55, 240, 190, 220, 255), -- rare
-	Starfruit = makeCrop("Starfruit", 60, 60, 300, 255, 255, 120), -- rare
-	RainbowRose = makeCrop("RainbowRose", 80, 75, 420, 255, 120, 200), -- rare
-	Dragonpeach = makeCrop("Dragonpeach", 100, 90, 600, 255, 120, 90), -- rare
+	-- ── Common ──────────────────────────────────────────────────────────────
+	Sunberry = makeCrop("Sunberry", 10, 15, 40, 255, 215, 0),
+	Glowmelon = makeCrop("Glowmelon", 20, 25, 90, 120, 255, 140),
+	Cloudpuff = makeCrop("Cloudpuff", 25, 30, 110, 200, 180, 255),
+	Honeydew = makeCrop("Honeydew", 35, 40, 160, 180, 255, 170),
+	-- ── Uncommon ─────────────────────────────────────────────────────────────
+	Moonbean = makeCrop("Moonbean", 50, 55, 240, 190, 220, 255),
+	Starberry = makeCrop("Starberry", 55, 60, 280, 255, 230, 110),
+	Mintleaf = makeCrop("Mintleaf", 65, 70, 340, 110, 230, 160),
+	-- ── Rare ────────────────────────────────────────────────────────────────
+	Starfruit = makeCrop("Starfruit", 80, 75, 420, 255, 255, 120),
+	RainbowRose = makeCrop("RainbowRose", 100, 90, 600, 255, 120, 200),
+	Dragonpeach = makeCrop("Dragonpeach", 120, 100, 720, 255, 120, 90),
+	Firebloom = makeCrop("Firebloom", 140, 110, 850, 255, 140, 60),
+	Icepetal = makeCrop("Icepetal", 160, 120, 980, 170, 230, 255),
+	-- ── Epic ─────────────────────────────────────────────────────────────────
+	Crystalvine = makeCrop("Crystalvine", 200, 140, 1200, 150, 240, 255),
+	Goldsnap = makeCrop("Goldsnap", 240, 160, 1500, 255, 215, 90),
+	Shadowroot = makeCrop("Shadowroot", 280, 180, 1800, 110, 90, 160),
+	-- ── Legendary ────────────────────────────────────────────────────────────
+	Stardustmelon = makeCrop("Stardustmelon", 340, 210, 2400, 200, 170, 255),
+	Moonglow = makeCrop("Moonglow", 400, 240, 2900, 220, 240, 255),
+	Sunfire = makeCrop("Sunfire", 480, 270, 3500, 255, 180, 60),
+	Cosmosflower = makeCrop("Cosmosflower", 560, 300, 4200, 190, 120, 255),
+	Galaxygrape = makeCrop("Galaxygrape", 680, 350, 5200, 160, 100, 220),
 }
 GameConfig.Crops = crops
 
 -- Ordered shop list used by the seed shop UI.
 local cropList: { string } = {
-	"Sunberry",
-	"Glowmelon",
-	"Cloudpuff",
-	"Honeydew",
-	"Moonbean",
-	"Starfruit",
-	"RainbowRose",
-	"Dragonpeach",
+	"Sunberry", "Glowmelon", "Cloudpuff", "Honeydew",
+	"Moonbean", "Starberry", "Mintleaf",
+	"Starfruit", "RainbowRose", "Dragonpeach", "Firebloom", "Icepetal",
+	"Crystalvine", "Goldsnap", "Shadowroot",
+	"Stardustmelon", "Moonglow", "Sunfire", "Cosmosflower", "Galaxygrape",
 }
 GameConfig.CropList = cropList
 
--- Seeds guaranteed to restock vs. seeds that only appear on a random chance.
+-- Rarity tiers. Common always restocks; rarer tiers restock on a chance.
 local commonCrops: { string } = { "Sunberry", "Glowmelon", "Cloudpuff", "Honeydew" }
-local rareCrops: { string } = { "Moonbean", "Starfruit", "RainbowRose", "Dragonpeach" }
+local uncommonCrops: { string } = { "Moonbean", "Starberry", "Mintleaf" }
+local rareCrops: { string } = { "Starfruit", "RainbowRose", "Dragonpeach", "Firebloom", "Icepetal" }
+local epicCrops: { string } = { "Crystalvine", "Goldsnap", "Shadowroot" }
+local legendaryCrops: { string } = { "Stardustmelon", "Moonglow", "Sunfire", "Cosmosflower", "Galaxygrape" }
 GameConfig.CommonCrops = commonCrops
+GameConfig.UncommonCrops = uncommonCrops
 GameConfig.RareCrops = rareCrops
+GameConfig.EpicCrops = epicCrops
+GameConfig.LegendaryCrops = legendaryCrops
 
 -- Teamwork combo multiplier (x1.5 -> x3.0).
 GameConfig.Combo = {
@@ -221,8 +244,13 @@ GameConfig.Plots = {
 GameConfig.Shop = {
 	restockIntervalSeconds = 180, -- 3 minutes
 	commonStockPerRestock = 12,
-	rareStockMax = 4,
-	rareStockChance = 0.6,
+	uncommonStockPerRestock = 8,
+	rareStockMax = 5,
+	rareStockChance = 0.65,
+	epicStockMax = 3,
+	epicStockChance = 0.4,
+	legendaryStockMax = 2,
+	legendaryStockChance = 0.2,
 }
 
 -- Server-wide weather events.
@@ -277,6 +305,46 @@ GameConfig.WeatherShop = {
 			duration = 360,
 			boost = 1,
 		},
+		{
+			key = "DoubleRain",
+			label = "🌧 Double Rain",
+			description = "Heavy rain, auto-waters crops twice. 4 min.",
+			cost = 700,
+			duration = 240,
+			boost = 1,
+		},
+		{
+			key = "SuperSun",
+			label = "🔆 Super Sun",
+			description = "3x crop growth for 5 minutes.",
+			cost = 600,
+			duration = 300,
+			boost = 3,
+		},
+		{
+			key = "GalaxyRain",
+			label = "🌌 Galaxy Rain",
+			description = "3x growth + deep space rain for 5 min.",
+			cost = 1200,
+			duration = 300,
+			boost = 3,
+		},
+		{
+			key = "GoldenStarfall",
+			label = "⭐ Golden Starfall",
+			description = "Golden stars fall, big mutations + 2x growth. 7 min.",
+			cost = 1800,
+			duration = 420,
+			boost = 2,
+		},
+		{
+			key = "CosmicStorm",
+			label = "🌠 Cosmic Storm",
+			description = "4x growth + stars + rain all at once. 6 min.",
+			cost = 3000,
+			duration = 360,
+			boost = 4,
+		},
 	},
 }
 
@@ -287,6 +355,68 @@ GameConfig.Trade = {
 	tradeCooldownSeconds = 2, -- min gap between trades per player
 	maxTradeAmount = 100000, -- safety cap per single trade
 }
+
+-- Consumable boosts purchasable at the World Store. These are instant-use:
+-- buy, activate immediately, and the effect lasts for its duration. Cooldowns
+-- are tracked server-side per player (no inventory field = no data-loss risk).
+-- Each: key, label, description, cost, and effect type + parameters.
+GameConfig.Consumables = {
+	items = {
+		{
+			key = "instantGrow",
+			label = "🌱 Instant Grow",
+			description = "Instantly matures every planted crop.",
+			cost = 300,
+			cooldownSeconds = 30,
+			effect = "instantGrow",
+		},
+		{
+			key = "superWater",
+			label = "💧 Super Water",
+			description = "Waters every planted crop to full.",
+			cost = 200,
+			cooldownSeconds = 20,
+			effect = "superWater",
+		},
+		{
+			key = "doublePayout",
+			label = "💰 Double Payout",
+			description = "2x harvest coins for 5 minutes.",
+			cost = 500,
+			cooldownSeconds = 60,
+			effect = "doublePayout",
+			duration = 300,
+		},
+		{
+			key = "luckBoost",
+			label = "🍀 Luck Boost",
+			description = "Higher mutation chances for 10 minutes.",
+			cost = 600,
+			cooldownSeconds = 60,
+			effect = "luckBoost",
+			duration = 600,
+		},
+		{
+			key = "harvestFever",
+			label = "🔥 Harvest Fever",
+			description = "3x harvest coins for 4 minutes.",
+			cost = 1000,
+			cooldownSeconds = 90,
+			effect = "harvestFever",
+			duration = 240,
+		},
+	},
+}
+
+-- Look up a consumable by key.
+function GameConfig.GetConsumable(key: string): (table?)
+	for _, item in ipairs(GameConfig.Consumables.items) do
+		if item.key == key then
+			return item
+		end
+	end
+	return nil
+end
 
 -- Economy and progression.
 GameConfig.Economy = {
@@ -304,16 +434,20 @@ local tools: { [string]: ToolData } = {
 		name = "Watering Can",
 		tiers = {
 			{ name = "Copper", cost = 150 },
-			{ name = "Gold", cost = 600 },
-			{ name = "Rainbow", cost = 2500 },
+			{ name = "Iron", cost = 450 },
+			{ name = "Gold", cost = 1200 },
+			{ name = "Diamond", cost = 3500 },
+			{ name = "Rainbow", cost = 9000 },
 		},
 	},
 	harvestBasket = {
 		name = "Harvest Basket",
 		tiers = {
 			{ name = "Copper", cost = 200 },
-			{ name = "Gold", cost = 800 },
-			{ name = "Rainbow", cost = 3000 },
+			{ name = "Iron", cost = 550 },
+			{ name = "Gold", cost = 1500 },
+			{ name = "Diamond", cost = 4500 },
+			{ name = "Rainbow", cost = 11000 },
 		},
 	},
 }
@@ -323,8 +457,8 @@ GameConfig.Tools = tools
 GameConfig.ToolEffects = {
 	waterBaseGrowth = 0.5, -- growth added by one watering at tier 1
 	waterTierGrowthBonus = 0.15, -- extra growth per tier above 1
-	waterAoeRadiusByTier = { 0, 9, 13 }, -- tier -> splash radius in studs
-	basketAoeRadiusByTier = { 4, 9, 13 }, -- tier -> harvest radius in studs
+	waterAoeRadiusByTier = { 0, 9, 13, 18, 24 }, -- tier -> splash radius in studs
+	basketAoeRadiusByTier = { 4, 9, 13, 18, 24 }, -- tier -> harvest radius in studs
 }
 
 -- Delivery cart and Cloud Market.

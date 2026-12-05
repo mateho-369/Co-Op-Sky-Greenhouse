@@ -19,6 +19,7 @@ local REMOTE_EVENTS: { string } = {
 	"PromptPrivateServer",
 	"BuyWeather",
 	"ActivateWeather",
+	"UseConsumable",
 	"RequestTrade",
 	"RespondTrade",
 	"SetTradeOffer",
