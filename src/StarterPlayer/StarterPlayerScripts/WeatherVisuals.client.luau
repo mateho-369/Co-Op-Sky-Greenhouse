@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local ClientRemotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientRemotes"))
+local ClientAudio = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ClientAudio"))
 
 local WeatherVisuals = {}
 
@@ -317,6 +318,8 @@ function WeatherVisuals.Init()
 	end
 	-- Always-on ambient butterflies for a lively, lived-in world
 	startAmbientButterflies()
+	-- Ambient world music (silent no-op until real audio IDs are configured)
+	ClientAudio.PlayMusic("world", true)
 end
 
 WeatherVisuals.Init()
