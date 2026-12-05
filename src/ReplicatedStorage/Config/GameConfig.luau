@@ -62,6 +62,24 @@ GameConfig.World = {
 	islandSize = 140,
 	seedStall = Vector3.new(22, 50.5, 0),
 	upgradeStand = Vector3.new(-22, 50.5, 0),
+	-- World Lobby: a shared gathering room (Growtopia-style) where players
+	-- meet, access the World Store, Weather Shop, and Trade Posts.
+	-- The island spans Z from -70 to +70; the lobby sits north of it (Z < -70).
+	lobbyTopY = 50,
+	lobbyCenter = Vector3.new(0, 48, -110),
+	lobbySize = Vector3.new(80, 6, 56),
+	-- Bridge connecting the lobby to the farm island (shared world room).
+	lobbyBridge = Vector3.new(0, 50, -90),
+	lobbyBridgeSize = Vector3.new(14, 1, 44),
+	-- World Store building position (in the lobby, west side).
+	worldStore = Vector3.new(-26, 51, -108),
+	-- Weather Shop is part of the World Store (same building, separate prompt).
+	weatherShop = Vector3.new(-26, 51, -100),
+	-- Trade Posts: where players initiate trades (east side of the lobby).
+	tradePost1 = Vector3.new(22, 51, -104),
+	tradePost2 = Vector3.new(22, 51, -116),
+	-- Spawn in the lobby (so players gather in the shared room first).
+	lobbySpawn = Vector3.new(0, 52, -92),
 }
 
 GameConfig.Visual = {
@@ -139,37 +157,60 @@ local function makeCrop(
 	}
 end
 
--- The 8 crops from the design document, ordered from common to rare.
+-- 20 crops, ordered from common to legendary. More items = more things to
+-- plant, harvest, mutate, sell, and trade. Every system (shop, plant, grow,
+-- harvest, mutation, cart, crate, data) keys off the crop name, so new
+-- crops are picked up automatically with no data-loss risk.
 local crops: { [string]: CropData } = {
-	Sunberry = makeCrop("Sunberry", 10, 15, 40, 255, 215, 0), -- common
-	Glowmelon = makeCrop("Glowmelon", 20, 25, 90, 120, 255, 140), -- common
-	Cloudpuff = makeCrop("Cloudpuff", 25, 30, 110, 200, 180, 255), -- common
-	Honeydew = makeCrop("Honeydew", 35, 40, 160, 180, 255, 170), -- uncommon
-	Moonbean = makeCrop("Moonbean", 50, 55, 240, 190, 220, 255), -- rare
-	Starfruit = makeCrop("Starfruit", 60, 60, 300, 255, 255, 120), -- rare
-	RainbowRose = makeCrop("RainbowRose", 80, 75, 420, 255, 120, 200), -- rare
-	Dragonpeach = makeCrop("Dragonpeach", 100, 90, 600, 255, 120, 90), -- rare
+	-- ── Common ──────────────────────────────────────────────────────────────
+	Sunberry = makeCrop("Sunberry", 10, 15, 40, 255, 215, 0),
+	Glowmelon = makeCrop("Glowmelon", 20, 25, 90, 120, 255, 140),
+	Cloudpuff = makeCrop("Cloudpuff", 25, 30, 110, 200, 180, 255),
+	Honeydew = makeCrop("Honeydew", 35, 40, 160, 180, 255, 170),
+	-- ── Uncommon ─────────────────────────────────────────────────────────────
+	Moonbean = makeCrop("Moonbean", 50, 55, 240, 190, 220, 255),
+	Starberry = makeCrop("Starberry", 55, 60, 280, 255, 230, 110),
+	Mintleaf = makeCrop("Mintleaf", 65, 70, 340, 110, 230, 160),
+	-- ── Rare ────────────────────────────────────────────────────────────────
+	Starfruit = makeCrop("Starfruit", 80, 75, 420, 255, 255, 120),
+	RainbowRose = makeCrop("RainbowRose", 100, 90, 600, 255, 120, 200),
+	Dragonpeach = makeCrop("Dragonpeach", 120, 100, 720, 255, 120, 90),
+	Firebloom = makeCrop("Firebloom", 140, 110, 850, 255, 140, 60),
+	Icepetal = makeCrop("Icepetal", 160, 120, 980, 170, 230, 255),
+	-- ── Epic ─────────────────────────────────────────────────────────────────
+	Crystalvine = makeCrop("Crystalvine", 200, 140, 1200, 150, 240, 255),
+	Goldsnap = makeCrop("Goldsnap", 240, 160, 1500, 255, 215, 90),
+	Shadowroot = makeCrop("Shadowroot", 280, 180, 1800, 110, 90, 160),
+	-- ── Legendary ────────────────────────────────────────────────────────────
+	Stardustmelon = makeCrop("Stardustmelon", 340, 210, 2400, 200, 170, 255),
+	Moonglow = makeCrop("Moonglow", 400, 240, 2900, 220, 240, 255),
+	Sunfire = makeCrop("Sunfire", 480, 270, 3500, 255, 180, 60),
+	Cosmosflower = makeCrop("Cosmosflower", 560, 300, 4200, 190, 120, 255),
+	Galaxygrape = makeCrop("Galaxygrape", 680, 350, 5200, 160, 100, 220),
 }
 GameConfig.Crops = crops
 
 -- Ordered shop list used by the seed shop UI.
 local cropList: { string } = {
-	"Sunberry",
-	"Glowmelon",
-	"Cloudpuff",
-	"Honeydew",
-	"Moonbean",
-	"Starfruit",
-	"RainbowRose",
-	"Dragonpeach",
+	"Sunberry", "Glowmelon", "Cloudpuff", "Honeydew",
+	"Moonbean", "Starberry", "Mintleaf",
+	"Starfruit", "RainbowRose", "Dragonpeach", "Firebloom", "Icepetal",
+	"Crystalvine", "Goldsnap", "Shadowroot",
+	"Stardustmelon", "Moonglow", "Sunfire", "Cosmosflower", "Galaxygrape",
 }
 GameConfig.CropList = cropList
 
--- Seeds guaranteed to restock vs. seeds that only appear on a random chance.
+-- Rarity tiers. Common always restocks; rarer tiers restock on a chance.
 local commonCrops: { string } = { "Sunberry", "Glowmelon", "Cloudpuff", "Honeydew" }
-local rareCrops: { string } = { "Moonbean", "Starfruit", "RainbowRose", "Dragonpeach" }
+local uncommonCrops: { string } = { "Moonbean", "Starberry", "Mintleaf" }
+local rareCrops: { string } = { "Starfruit", "RainbowRose", "Dragonpeach", "Firebloom", "Icepetal" }
+local epicCrops: { string } = { "Crystalvine", "Goldsnap", "Shadowroot" }
+local legendaryCrops: { string } = { "Stardustmelon", "Moonglow", "Sunfire", "Cosmosflower", "Galaxygrape" }
 GameConfig.CommonCrops = commonCrops
+GameConfig.UncommonCrops = uncommonCrops
 GameConfig.RareCrops = rareCrops
+GameConfig.EpicCrops = epicCrops
+GameConfig.LegendaryCrops = legendaryCrops
 
 -- Teamwork combo multiplier (x1.5 -> x3.0).
 GameConfig.Combo = {
@@ -203,8 +244,13 @@ GameConfig.Plots = {
 GameConfig.Shop = {
 	restockIntervalSeconds = 180, -- 3 minutes
 	commonStockPerRestock = 12,
-	rareStockMax = 4,
-	rareStockChance = 0.6,
+	uncommonStockPerRestock = 8,
+	rareStockMax = 5,
+	rareStockChance = 0.65,
+	epicStockMax = 3,
+	epicStockChance = 0.4,
+	legendaryStockMax = 2,
+	legendaryStockChance = 0.2,
 }
 
 -- Server-wide weather events.
@@ -219,6 +265,297 @@ GameConfig.Weather = {
 	starfallGoldenChance = 0.4,
 	starfallGalaxyChance = 0.1,
 }
+
+-- Weather Shop: weather effects players can buy from the World Store and
+-- activate themselves (Growtopia-style control over the world's weather).
+-- Each entry: cost in coins, the weather type it activates, duration (s),
+-- growth boost multiplier, and a display label.
+GameConfig.WeatherShop = {
+	-- Ordered list of purchasable weather, common -> premium.
+	items = {
+		{
+			key = "SunnyBoost",
+			label = "☀️ Sunny Boost",
+			description = "2x crop growth for 5 minutes.",
+			cost = 150,
+			duration = 300,
+			boost = 2,
+		},
+		{
+			key = "BubbleRain",
+			label = "💧 Bubble Rain",
+			description = "Gentle rain that auto-waters all crops for 2 min.",
+			cost = 250,
+			duration = 120,
+			boost = 1,
+		},
+		{
+			key = "RainbowRain",
+			label = "🌈 Rainbow Rain",
+			description = "3x growth + colorful rain for 4 min.",
+			cost = 500,
+			duration = 240,
+			boost = 3,
+		},
+		{
+			key = "Starfall",
+			label = "✨ Starfall",
+			description = "Stars fall and may mutate mature crops. 6 min.",
+			cost = 800,
+			duration = 360,
+			boost = 1,
+		},
+		{
+			key = "DoubleRain",
+			label = "🌧 Double Rain",
+			description = "Heavy rain, auto-waters crops twice. 4 min.",
+			cost = 700,
+			duration = 240,
+			boost = 1,
+		},
+		{
+			key = "SuperSun",
+			label = "🔆 Super Sun",
+			description = "3x crop growth for 5 minutes.",
+			cost = 600,
+			duration = 300,
+			boost = 3,
+		},
+		{
+			key = "GalaxyRain",
+			label = "🌌 Galaxy Rain",
+			description = "3x growth + deep space rain for 5 min.",
+			cost = 1200,
+			duration = 300,
+			boost = 3,
+		},
+		{
+			key = "GoldenStarfall",
+			label = "⭐ Golden Starfall",
+			description = "Golden stars fall, big mutations + 2x growth. 7 min.",
+			cost = 1800,
+			duration = 420,
+			boost = 2,
+		},
+		{
+			key = "CosmicStorm",
+			label = "🌠 Cosmic Storm",
+			description = "4x growth + stars + rain all at once. 6 min.",
+			cost = 3000,
+			duration = 360,
+			boost = 4,
+		},
+	},
+}
+
+-- Player-to-player trading (Growtopia-style). Players meet at a Trade Post
+-- and exchange coins. Trades are distance-checked and peer-reviewed.
+GameConfig.Trade = {
+	maxDistance = 18, -- both traders must be within this to trade
+	tradeCooldownSeconds = 2, -- min gap between trades per player
+	maxTradeAmount = 100000, -- safety cap per single trade
+}
+
+-- Consumable boosts purchasable at the World Store. These are instant-use:
+-- buy, activate immediately, and the effect lasts for its duration. Cooldowns
+-- are tracked server-side per player (no inventory field = no data-loss risk).
+-- Each: key, label, description, cost, and effect type + parameters.
+GameConfig.Consumables = {
+	items = {
+		{
+			key = "instantGrow",
+			label = "🌱 Instant Grow",
+			description = "Instantly matures every planted crop.",
+			cost = 300,
+			cooldownSeconds = 30,
+			effect = "instantGrow",
+		},
+		{
+			key = "superWater",
+			label = "💧 Super Water",
+			description = "Waters every planted crop to full.",
+			cost = 200,
+			cooldownSeconds = 20,
+			effect = "superWater",
+		},
+		{
+			key = "doublePayout",
+			label = "💰 Double Payout",
+			description = "2x harvest coins for 5 minutes.",
+			cost = 500,
+			cooldownSeconds = 60,
+			effect = "doublePayout",
+			duration = 300,
+		},
+		{
+			key = "luckBoost",
+			label = "🍀 Luck Boost",
+			description = "Higher mutation chances for 10 minutes.",
+			cost = 600,
+			cooldownSeconds = 60,
+			effect = "luckBoost",
+			duration = 600,
+		},
+		{
+			key = "harvestFever",
+			label = "🔥 Harvest Fever",
+			description = "3x harvest coins for 4 minutes.",
+			cost = 1000,
+			cooldownSeconds = 90,
+			effect = "harvestFever",
+			duration = 240,
+		},
+	},
+}
+
+-- Look up a consumable by key.
+function GameConfig.GetConsumable(key: string): (table?)
+	for _, item in ipairs(GameConfig.Consumables.items) do
+		if item.key == key then
+			return item
+		end
+	end
+	return nil
+end
+
+-- ── Pets ────────────────────────────────────────────────────────────────────
+-- Flying companion pets. Each pet is a server-owned model in Workspace, so
+-- every client sees it (multiplayer). Pets fly around the world following
+-- their owner — they can soar across the lobby, over the bridge, and around
+-- the whole island (fly to any part of the world).
+GameConfig.PetTypes = {
+	dragon = {
+		name = "Sky Dragon",
+		bodyColor = Color3.fromRGB(220, 70, 60),
+		wingColor = Color3.fromRGB(120, 40, 30),
+		wingSize = 7,
+		bodySize = 3,
+		flightSpeed = 22,
+		flightHeight = 16,
+		orbitRadius = 9,
+		cost = 2500,
+	},
+	drake = {
+		name = "Night Drake",
+		bodyColor = Color3.fromRGB(90, 70, 140),
+		wingColor = Color3.fromRGB(50, 35, 80),
+		wingSize = 6,
+		bodySize = 2.5,
+		flightSpeed = 26,
+		flightHeight = 14,
+		orbitRadius = 8,
+		cost = 1800,
+	},
+	griffin = {
+		name = "Golden Griffin",
+		bodyColor = Color3.fromRGB(230, 190, 90),
+		wingColor = Color3.fromRGB(180, 140, 50),
+		wingSize = 8,
+		bodySize = 3,
+		flightSpeed = 24,
+		flightHeight = 15,
+		orbitRadius = 10,
+		cost = 3500,
+	},
+	phoenix = {
+		name = "Phoenix",
+		bodyColor = Color3.fromRGB(255, 130, 40),
+		wingColor = Color3.fromRGB(255, 90, 20),
+		wingSize = 7,
+		bodySize = 3,
+		flightSpeed = 28,
+		flightHeight = 17,
+		orbitRadius = 9,
+		cost = 5000,
+	},
+	fairy = {
+		name = "Sky Fairy",
+		bodyColor = Color3.fromRGB(220, 150, 240),
+		wingColor = Color3.fromRGB(170, 110, 210),
+		wingSize = 5,
+		bodySize = 2,
+		flightSpeed = 30,
+		flightHeight = 12,
+		orbitRadius = 7,
+		cost = 1200,
+	},
+}
+
+-- Ordered list of pets for the shop UI (cheapest -> most expensive).
+GameConfig.PetShop = { "fairy", "drake", "dragon", "griffin", "phoenix" }
+
+-- Look up a pet type by key.
+function GameConfig.GetPetType(key: string): (table?)
+	return GameConfig.PetTypes[key]
+end
+
+-- ── Land expansion ─────────────────────────────────────────────────────────
+-- Buyable land slots. Each purchase adds a new region to the shared world
+-- (a platform with decor + a connecting path), expanding the world for
+-- everyone. Ownership is tracked globally (world data store), not per
+-- player, so any purchase benefits the whole shared world. Slots are
+-- positioned around the island edges; buying one builds that region.
+-- Each slot: id, label, description, region center, platform size, price.
+GameConfig.LandSlots = {
+	{
+		id = "east1",
+		label = "East Meadow",
+		description = "A lush meadow east of the island with extra growing space.",
+		center = Vector3.new(95, 48, 0),
+		size = Vector3.new(40, 6, 40),
+		price = 800,
+	},
+	{
+		id = "west1",
+		label = "West Meadow",
+		description = "A quiet meadow west of the island with extra growing space.",
+		center = Vector3.new(-95, 48, 0),
+		size = Vector3.new(40, 6, 40),
+		price = 800,
+	},
+	{
+		id = "south1",
+		label = "South Grove",
+		description = "A wooded grove south of the island near the Cloud Market.",
+		center = Vector3.new(0, 48, 98),
+		size = Vector3.new(44, 6, 40),
+		price = 1000,
+	},
+	{
+		id = "se1",
+		label = "Southeast Highlands",
+		description = "Highlands to the southeast with open farming land.",
+		center = Vector3.new(74, 48, 74),
+		size = Vector3.new(36, 6, 36),
+		price = 1400,
+	},
+	{
+		id = "sw1",
+		label = "Southwest Highlands",
+		description = "Highlands to the southwest with open farming land.",
+		center = Vector3.new(-74, 48, 74),
+		size = Vector3.new(36, 6, 36),
+		price = 1400,
+	},
+	{
+		id = "far_east",
+		label = "Far East Sanctuary",
+		description = "A distant sanctuary reachable across the eastern bridge.",
+		center = Vector3.new(145, 48, 0),
+		size = Vector3.new(34, 6, 34),
+		price = 2500,
+	},
+}
+
+-- Look up a land slot by id.
+function GameConfig.GetLandSlot(id: string): (table?)
+	for _, slot in ipairs(GameConfig.LandSlots) do
+		if slot.id == id then
+			return slot
+		end
+	end
+	return nil
+end
 
 -- Economy and progression.
 GameConfig.Economy = {
@@ -236,16 +573,20 @@ local tools: { [string]: ToolData } = {
 		name = "Watering Can",
 		tiers = {
 			{ name = "Copper", cost = 150 },
-			{ name = "Gold", cost = 600 },
-			{ name = "Rainbow", cost = 2500 },
+			{ name = "Iron", cost = 450 },
+			{ name = "Gold", cost = 1200 },
+			{ name = "Diamond", cost = 3500 },
+			{ name = "Rainbow", cost = 9000 },
 		},
 	},
 	harvestBasket = {
 		name = "Harvest Basket",
 		tiers = {
 			{ name = "Copper", cost = 200 },
-			{ name = "Gold", cost = 800 },
-			{ name = "Rainbow", cost = 3000 },
+			{ name = "Iron", cost = 550 },
+			{ name = "Gold", cost = 1500 },
+			{ name = "Diamond", cost = 4500 },
+			{ name = "Rainbow", cost = 11000 },
 		},
 	},
 }
@@ -255,8 +596,8 @@ GameConfig.Tools = tools
 GameConfig.ToolEffects = {
 	waterBaseGrowth = 0.5, -- growth added by one watering at tier 1
 	waterTierGrowthBonus = 0.15, -- extra growth per tier above 1
-	waterAoeRadiusByTier = { 0, 9, 13 }, -- tier -> splash radius in studs
-	basketAoeRadiusByTier = { 4, 9, 13 }, -- tier -> harvest radius in studs
+	waterAoeRadiusByTier = { 0, 9, 13, 18, 24 }, -- tier -> splash radius in studs
+	basketAoeRadiusByTier = { 4, 9, 13, 18, 24 }, -- tier -> harvest radius in studs
 }
 
 -- Delivery cart and Cloud Market.
@@ -324,6 +665,25 @@ function GameConfig.GetTreatProduct(crateName: string): string?
 		end
 	end
 	return nil
+end
+
+-- Look up a purchasable weather item by its key.
+function GameConfig.GetWeatherItem(key: string): (table?)
+	for _, item in ipairs(GameConfig.WeatherShop.items) do
+		if item.key == key then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Build the list of weather shop items for the UI.
+function GameConfig.GetWeatherShopList(): { table }
+	local list: { table } = {}
+	for _, item in ipairs(GameConfig.WeatherShop.items) do
+		table.insert(list, item)
+	end
+	return list
 end
 
 -- Monetization catalog. Prices are never hardcoded: IDs are resolved at

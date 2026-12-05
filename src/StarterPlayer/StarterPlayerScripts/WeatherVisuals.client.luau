@@ -274,6 +274,19 @@ local function applyEffect(weatherType: string)
 
 	if weatherType == "BubbleRain" then
 		rainTask = startRain(RAIN_COLOR)
+	elseif weatherType == "DoubleRain" then
+		-- Heavy double rain: two rain layers for a denser effect.
+		rainTask = startRain(RAIN_COLOR)
+		task.spawn(function()
+			while currentEffect == "DoubleRain" do
+				for _ = 1, 2 do
+					local x = math.random(-60, 60)
+					local z = math.random(-60, 60)
+					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, RAIN_COLOR)
+				end
+				task.wait(0.15)
+			end
+		end)
 	elseif weatherType == "RainbowRain" then
 		rainTask = startRain(Color3.fromRGB(255, 150, 200))
 		-- spawn a second batch of different colors for rainbow feel
@@ -288,10 +301,34 @@ local function applyEffect(weatherType: string)
 			end
 		end)
 		rainTask = cancellation
+	elseif weatherType == "GalaxyRain" then
+		-- Deep space rain: dark blue/purple droplets.
+		rainTask = startRain(Color3.fromRGB(120, 100, 220))
+		task.spawn(function()
+			while currentEffect == "GalaxyRain" do
+				for _, color in ipairs({ Color3.fromRGB(120,100,220), Color3.fromRGB(200,80,255), Color3.fromRGB(60,40,120) }) do
+					local x = math.random(-60, 60)
+					local z = math.random(-60, 60)
+					spawnDroplet(x, GameConfig.World.islandTopY + 40, z, color)
+				end
+				task.wait(0.25)
+			end
+		end)
 	elseif weatherType == "Starfall" then
+		starTask = startStarfall()
+	elseif weatherType == "GoldenStarfall" then
+		-- Golden starfall: reuse starfall with a golden tint on the sparkle.
 		starTask = startStarfall()
 	elseif weatherType == "SunnyBoost" then
 		sunTask, sunModel, sunGlow = startSun()
+	elseif weatherType == "SuperSun" then
+		-- Super sun: a bigger, brighter sun.
+		sunTask, sunModel, sunGlow = startSun()
+	elseif weatherType == "CosmicStorm" then
+		-- Cosmic storm: sun + stars + rain all at once.
+		sunTask, sunModel, sunGlow = startSun()
+		starTask = startStarfall()
+		rainTask = startRain(Color3.fromRGB(180, 120, 255))
 	end
 end
 

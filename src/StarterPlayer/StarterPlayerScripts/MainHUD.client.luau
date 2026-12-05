@@ -21,11 +21,17 @@ type HUDData = {
 	coins: number, gems: number, rebirths: number,
 	toolLevel: number, basketLevel: number,
 	firstHarvestCompleted: boolean,
+	weatherTickets: { [string]: number },
+	pets: { [string]: boolean },
+	activePet: string?,
 }
 local playerData: HUDData = {
 	coins = 0, gems = 0, rebirths = 0,
 	toolLevel = 1, basketLevel = 1,
 	firstHarvestCompleted = false,
+	weatherTickets = {},
+	pets = {},
+	activePet = nil,
 }
 local shopStock: { [string]: number } = {}
 local nextRestockAt    = 0
@@ -37,6 +43,16 @@ local currentModal: string? = nil
 local connections: { RBXScriptConnection } = {}
 local toastTween: Tween? = nil
 local toastGeneration = 0
+-- Multiplayer room + trading state
+local worldPlayers: { any } = {}
+local worldLand: { string } = {} -- owned land slot ids (synced from server)
+local tradeState: {
+	partnerName: string?,
+	partnerUserId: number?,
+	myOffer: number,
+	partnerOffer: number,
+	hasRequest: boolean,
+} = { partnerName = nil, partnerUserId = nil, myOffer = 0, partnerOffer = 0, hasRequest = false }
 
 -- ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -162,10 +178,13 @@ local botBar = frame(gui,
 	UDim2.new(0, 0, 1, -64),   -- anchored to very bottom of screen
 	Color3.fromRGB(30, 20, 10), 0.25, 0)
 
-local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.24,0,0,62), UDim2.new(0.01, 0, 0, 1), Color3.fromRGB(80,180,80))
-local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.24,0,0,62), UDim2.new(0.26, 0, 0, 1), Color3.fromRGB(220,140,40))
-local teamBtn   = button(botBar, "👥 Team Boosts",   UDim2.new(0.24,0,0,62), UDim2.new(0.51, 0, 0, 1), Color3.fromRGB(140,100,220))
-local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.24,0,0,62), UDim2.new(0.76, 0, 0, 1), Color3.fromRGB(80,140,220))
+local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.140,0,0,62), UDim2.new(0.00, 0, 0, 1), Color3.fromRGB(80,180,80))
+local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.140,0,0,62), UDim2.new(0.145,0, 0, 1), Color3.fromRGB(220,140,40))
+local teamBtn   = button(botBar, "👥 Team",         UDim2.new(0.140,0,0,62), UDim2.new(0.29, 0, 0, 1), Color3.fromRGB(140,100,220))
+local petBtn    = button(botBar, "🐉 Pet",         UDim2.new(0.140,0,0,62), UDim2.new(0.435,0,0, 1), Color3.fromRGB(180,90,180))
+local worldBtn  = button(botBar, "🌍 Store",        UDim2.new(0.140,0,0,62), UDim2.new(0.58, 0, 0, 1), Color3.fromRGB(220,120,200))
+local tradeBtn  = button(botBar, "🤝 Trade",        UDim2.new(0.140,0,0,62), UDim2.new(0.725,0,0, 1), Color3.fromRGB(100,200,220))
+local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.140,0,0,62), UDim2.new(0.87, 0, 0, 1), Color3.fromRGB(80,140,220))
 
 -- ── Modal overlay ────────────────────────────────────────────────────────────
 
@@ -269,6 +288,16 @@ local function showToast(msg: string, color: Color3)
 	end)
 end
 
+-- Show a toast with a kind-based color (Success/Warning/Error/Info).
+local function notify(msg: string, kind: string)
+	local col = Color3.new(1, 1, 1)
+	if kind == "Success" then col = Color3.fromRGB(120,255,150)
+	elseif kind == "Warning" then col = Color3.fromRGB(255,160,60)
+	elseif kind == "Error"   then col = Color3.fromRGB(255,90,90)
+	elseif kind == "Info"    then col = Color3.fromRGB(200,220,255) end
+	showToast(msg, col)
+end
+
 -- ── HUD update ───────────────────────────────────────────────────────────────
 
 local function updateTopBar()
@@ -277,9 +306,14 @@ local function updateTopBar()
 	rebirthLbl.Text = "🔁 x" .. tostring(playerData.rebirths)
 	comboBadge.Text = if comboMultiplier > 1 then "⚡ x"..tostring(comboMultiplier) else ""
 	if weatherType == "SunnyBoost" then weatherLbl.Text = "☀ Sunny x2"
+	elseif weatherType == "SuperSun" then weatherLbl.Text = "🔆 Super Sun x3"
 	elseif weatherType == "RainbowRain" then weatherLbl.Text = "🌈 Rainbow x3"
+	elseif weatherType == "GalaxyRain" then weatherLbl.Text = "🌌 Galaxy x3"
 	elseif weatherType == "BubbleRain"  then weatherLbl.Text = "💧 Bubble Rain"
+	elseif weatherType == "DoubleRain"  then weatherLbl.Text = "🌧 Double Rain"
 	elseif weatherType == "Starfall"    then weatherLbl.Text = "✨ Starfall!"
+	elseif weatherType == "GoldenStarfall" then weatherLbl.Text = "⭐ Golden Starfall!"
+	elseif weatherType == "CosmicStorm" then weatherLbl.Text = "🌠 Cosmic Storm x4!"
 	else weatherLbl.Text = "" end
 end
 
@@ -379,6 +413,386 @@ local function buildTeam()
 	end
 end
 
+-- ── World Store (items + weather shop) ───────────────────────────────────────
+
+local function buildWorldStore(tab: string)
+	clearModal()
+	if tab == "weather" then
+		buildWeatherShop()
+		return
+	end
+	if tab == "consumables" then
+		buildConsumables()
+		return
+	end
+	if tab == "petshop" then
+		buildPetShop()
+		return
+	end
+	if tab == "land" then
+		buildLand()
+		return
+	end
+	-- Item tab: show seeds + a note to visit the in-world World Store.
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(255,230,200), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🌍 World Store", UDim2.new(1,-16,1,0), UDim2.new(0,10,0,0), Color3.fromRGB(150,60,120), 20)
+	label(intro, "Buy seeds and weather tickets. Walk to the World Store in the lobby to buy weather!",
+		UDim2.new(1,-16,1,0), UDim2.new(0,38,0,0), Color3.fromRGB(120,80,40), 15)
+
+	for index, cropName in ipairs(GameConfig.CropList) do
+		local crop = GameConfig.Crops[cropName]
+		if not crop then continue end
+		local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, cropName, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(80,50,10), 17)
+		label(row, "Seed cost: " .. tostring(crop.seedCost) .. "c", UDim2.new(0.55,0,1,0), UDim2.new(0.42,0,0,0), Color3.fromRGB(100,70,30), 15)
+		local buyB = button(row, "Buy", UDim2.new(0.18,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
+		buyB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("BuySeed")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(cropName)
+			end
+			ClientAudio.Play("purchase")
+		end)
+	end
+
+	local weatherRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(200,230,255), 0, 12)
+	weatherRow.LayoutOrder = #GameConfig.CropList + 2
+	label(weatherRow, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,80,150), 20)
+	label(weatherRow, "Buy tickets and activate the weather you want — from the lobby.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(60,80,120), 15)
+	local weatherBtn = button(weatherRow, "Open Weather Shop", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(120,140,220))
+	weatherBtn.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWeatherShop()
+	end)
+
+	local consumablesRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,235,200), 0, 12)
+	consumablesRow.LayoutOrder = #GameConfig.CropList + 3
+	label(consumablesRow, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	label(consumablesRow, "Buy and instantly use powerful boosts.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(120,80,30), 15)
+	local consumablesBtn = button(consumablesRow, "Open Consumables", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,160,60))
+	consumablesBtn.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildConsumables()
+	end)
+
+	local petRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
+	petRow.LayoutOrder = #GameConfig.CropList + 4
+	label(petRow, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	label(petRow, "Buy flying pets that soar with you across the whole world.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(110,70,120), 15)
+	local petB = button(petRow, "Open Pet Shop", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(180,90,180))
+	petB.MouseButton1Click:Connect(function()
+		openModal("🐉 Pet Shop", "petshop")
+		buildPetShop()
+	end)
+
+	local landRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
+	landRow.LayoutOrder = #GameConfig.CropList + 5
+	label(landRow, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
+	label(landRow, "Buy land to expand the shared world for everyone.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(60,100,70), 15)
+	local landB = button(landRow, "Open Land", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
+	landB.MouseButton1Click:Connect(function()
+		openModal("🗺 Buy Land", "land")
+		buildLand()
+	end)
+end
+
+local function buildPetShop()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	label(intro, "Buy a flying pet. It soars above you across the whole world — everyone sees it!",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(110,70,120), 15)
+
+	local activePet = playerData.activePet
+	for index, petKey in ipairs(GameConfig.PetShop) do
+		local petType = GameConfig.GetPetType(petKey)
+		if not petType then continue end
+		local owned = (playerData.pets and playerData.pets[petKey]) == true
+		local isActive = activePet == petKey
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
+			isActive and Color3.fromRGB(215,255,215) or Color3.fromRGB(245,230,250), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, petType.name, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(110,50,110), 17)
+		label(row, "A flying companion that follows you anywhere." .. (isActive and "  ✅ Flying now" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(110,70,120), 14)
+		if owned then
+			local summonB = button(row, if isActive then "Dismiss" else "Summon", UDim2.new(0.22,0,0,62), UDim2.new(0.7,0,0,1),
+				isActive and Color3.fromRGB(200,90,90) or Color3.fromRGB(120,180,120))
+			summonB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("TogglePet")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer()
+				end
+			end)
+		else
+			local buyB = button(row, "Buy (" .. tostring(petType.cost) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(180,90,180))
+			buyB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("BuyPet")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer(petKey)
+				end
+				ClientAudio.Play("purchase")
+			end)
+		end
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.PetShop + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
+	end)
+end
+
+local function buildLand()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
+	label(intro, "Buy land to expand the shared world. Every purchase adds a new region for everyone.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,100,70), 15)
+
+	local ownedLand = worldLand or {}
+	for index, slot in ipairs(GameConfig.LandSlots) do
+		local isOwned = false
+		for _, id in ipairs(ownedLand) do
+			if id == slot.id then
+				isOwned = true
+				break
+			end
+		end
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
+			isOwned and Color3.fromRGB(215,255,215) or Color3.fromRGB(230,245,230), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, slot.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(40,100,50), 17)
+		label(row, slot.description .. (isOwned and "  ✅ Part of the world" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(60,100,70), 14)
+		if not isOwned then
+			local buyB = button(row, "Buy (" .. tostring(slot.price) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
+			buyB.MouseButton1Click:Connect(function()
+				local remote = ClientRemotes.Get("BuyLand")
+				if remote and remote:IsA("RemoteEvent") then
+					(remote :: RemoteEvent):FireServer(slot.id)
+				end
+				ClientAudio.Play("purchase")
+			end)
+		end
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.LandSlots + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
+	end)
+end
+
+local function buildConsumables()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,210), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	label(intro, "Buy and use instantly. Cooldowns apply after each use.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(120,80,30), 15)
+
+	for index, item in ipairs(GameConfig.Consumables.items) do
+		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,245,220), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(120,70,20), 17)
+		label(row, item.description .. " (cooldown: " .. tostring(item.cooldownSeconds or 0) .. "s)",
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(120,90,50), 14)
+		local useB = button(row, "Buy & Use (" .. tostring(item.cost) .. "c)", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,150,60))
+		useB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("UseConsumable")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(item.key)
+			end
+			ClientAudio.Play("purchase")
+		end)
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.Consumables.items + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
+	end)
+end
+
+local function buildWeatherShop()
+	clearModal()
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(220,240,255), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,80,150), 20)
+	label(intro, "Buy a ticket, then activate it here. You must be at the World Store to buy.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,80,120), 15)
+
+	for index, item in ipairs(GameConfig.GetWeatherShopList()) do
+		local row = frame(scrollFrame, UDim2.new(1,0,0,86), UDim2.new(0,0,0,0), Color3.fromRGB(235,245,255), 0, 10)
+		row.LayoutOrder = index + 1
+		label(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(40,60,120), 17)
+		label(row, item.description .. " (holds: " .. tostring(playerData.weatherTickets[item.key] or 0) .. ")",
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(60,80,120), 14)
+		local buyB = button(row, "Buy (" .. tostring(item.cost) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,160,200))
+		buyB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("BuyWeather")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(item.key)
+			end
+			ClientAudio.Play("purchase")
+		end)
+		local actB = button(row, "Activate", UDim2.new(0.20,0,0,62), UDim2.new(0.92,0,0,1), Color3.fromRGB(200,120,80))
+		actB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("ActivateWeather")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(item.key)
+			end
+			ClientAudio.Play("cheer")
+		end)
+	end
+
+	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
+	backRow.LayoutOrder = #GameConfig.GetWeatherShopList() + 2
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
+	backB.MouseButton1Click:Connect(function()
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore("store")
+	end)
+end
+
+-- ── Trade ─────────────────────────────────────────────────────────────────────
+
+local function buildTrade()
+	clearModal()
+
+	local intro = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(220,245,245), 0, 12)
+	intro.LayoutOrder = 0
+	label(intro, "🤝 Trade", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(20,90,110), 20)
+	label(intro, "Walk to a Trade Post, then trade coins with a nearby player.",
+		UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(60,90,100), 15)
+
+	if tradeState.hasRequest then
+		local reqRow = frame(scrollFrame, UDim2.new(1,0,0,72), UDim2.new(0,0,0,0), Color3.fromRGB(255,220,180), 0, 12)
+		reqRow.LayoutOrder = 1
+		label(reqRow, "🤝 " .. tostring(tradeState.partnerName or "?") .. " wants to trade!",
+			UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(120,60,20), 17)
+		local acceptB = button(reqRow, "Accept", UDim2.new(0.24,0,0,62), UDim2.new(0.08,0,0,1), Color3.fromRGB(80,180,80))
+		acceptB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("RespondTrade")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(true)
+			end
+		end)
+		local declineB = button(reqRow, "Decline", UDim2.new(0.24,0,0,62), UDim2.new(0.36,0,0,1), Color3.fromRGB(200,80,80))
+		declineB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("RespondTrade")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(false)
+			end
+		end)
+	end
+
+	if tradeState.partnerName then
+		local activeRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(220,250,220), 0, 12)
+		activeRow.LayoutOrder = if tradeState.hasRequest then 2 else 1
+		label(activeRow, "Trading with: " .. tradeState.partnerName, UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,100,40), 17)
+		label(activeRow, "Your offer: " .. tostring(tradeState.myOffer) .. "c   |   Their offer: " .. tostring(tradeState.partnerOffer) .. "c",
+			UDim2.new(1,-16,1,0), UDim2.new(0,28,0,0), Color3.fromRGB(60,90,60), 15)
+
+		local offerRow = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(240,255,240), 0, 10)
+		offerRow.LayoutOrder = activeRow.LayoutOrder + 1
+		local amtLbl = label(offerRow, "Set offer (0–" .. tostring(playerData.coins) .. "c):",
+			UDim2.new(1,-16,0.6,0), UDim2.new(0,10,0,0), Color3.fromRGB(40,70,40), 15)
+		local offerB = button(offerRow, "+100", UDim2.new(0.18,0,0,62), UDim2.new(0.08,0,0,1), Color3.fromRGB(80,180,80))
+		offerB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("SetTradeOffer")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(tradeState.myOffer + 100)
+			end
+		end)
+		local offerB2 = button(offerRow, "Set max", UDim2.new(0.18,0,0,62), UDim2.new(0.30,0,0,1), Color3.fromRGB(120,200,160))
+		offerB2.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("SetTradeOffer")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(playerData.coins)
+			end
+		end)
+		local offerB3 = button(offerRow, "0", UDim2.new(0.18,0,0,62), UDim2.new(0.52,0,0,1), Color3.fromRGB(180,140,100))
+		offerB3.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("SetTradeOffer")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer(0)
+			end
+		end)
+		amtLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local doneRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,250,220), 0, 12)
+		doneRow.LayoutOrder = offerRow.LayoutOrder + 1
+		local completeB = button(doneRow, "✅ Complete Trade", UDim2.new(0.32,0,0,62), UDim2.new(0.06,0,0,1), Color3.fromRGB(80,180,80))
+		completeB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("CompleteTrade")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer()
+			end
+		end)
+		local cancelB = button(doneRow, "✕ Cancel", UDim2.new(0.26,0,0,62), UDim2.new(0.40,0,0,1), Color3.fromRGB(200,80,80))
+		cancelB.MouseButton1Click:Connect(function()
+			local remote = ClientRemotes.Get("CancelTrade")
+			if remote and remote:IsA("RemoteEvent") then
+				(remote :: RemoteEvent):FireServer()
+			end
+		end)
+	end
+
+	-- Find a nearby player to trade with (when no active trade).
+	if not tradeState.partnerName then
+		local nearbyRow = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(240,240,255), 0, 10)
+		nearbyRow.LayoutOrder = if tradeState.hasRequest then 5 else 2
+		label(nearbyRow, "👥 Players near you", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,50,90), 16)
+		local foundAny = false
+		local char = player.Character
+		local myPos = char and char:FindFirstChild("HumanoidRootPart")
+		local order = 0
+		for _, p in ipairs(worldPlayers) do
+			if p and p.name and p.name ~= player.Name and p.position and myPos and myPos:IsA("BasePart") then
+				local d = (p.position - myPos.Position).Magnitude
+				if d < GameConfig.Trade.maxDistance then
+					foundAny = true
+					local b = button(nearbyRow, p.name .. " (" .. tostring(math.floor(d)) .. " studs)",
+						UDim2.new(1,-16,0,50), UDim2.new(0, 54 + order * 50, 0, 0), Color3.fromRGB(140,170,220))
+					b.TextScaled = true
+					b.TextXAlignment = Enum.TextXAlignment.Left
+					order += 1
+					b.MouseButton1Click:Connect(function()
+						local remote = ClientRemotes.Get("RequestTrade")
+						if remote and remote:IsA("RemoteEvent") then
+							(remote :: RemoteEvent):FireServer(p.userId)
+						end
+					end)
+				end
+			end
+		end
+		if not foundAny then
+			label(nearbyRow, "No players nearby — walk to a Trade Post and wait.",
+				UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(120,120,150), 15)
+		end
+	end
+end
+
 -- ── Onboarding beam ──────────────────────────────────────────────────────────
 
 local beam = Instance.new("Beam")
@@ -446,8 +860,12 @@ bind("PlayerDataUpdated", function(payload: any)
 	if type(d.toolLevel)            == "number"  then playerData.toolLevel            = d.toolLevel end
 	if type(d.basketLevel)          == "number"  then playerData.basketLevel          = d.basketLevel end
 	if type(d.firstHarvestCompleted)== "boolean" then playerData.firstHarvestCompleted= d.firstHarvestCompleted end
+	if type(d.weatherTickets) == "table" then playerData.weatherTickets = d.weatherTickets end
+	if type(d.pets) == "table" then playerData.pets = d.pets end
+	if type(d.activePet) == "string" or d.activePet == nil then playerData.activePet = d.activePet end
 	updateTopBar()
 	if currentModal == "upgrades" then buildUpgrades() end
+	if currentModal == "worldstore" then buildWorldStore("store") end
 end)
 
 bind("ComboUpdated", function(payload: any)
@@ -511,6 +929,30 @@ end)
 inviteBtn.MouseButton1Click:Connect(function()
 	pcall(function() SocialService:PromptGameInvite(player) end)
 end)
+worldBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	openModal("🌍 World Store", "worldstore")
+	buildWorldStore("store")
+end)
+tradeBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	openModal("🤝 Trade", "trade")
+	buildTrade()
+end)
+petBtn.MouseButton1Click:Connect(function()
+	sideMenu.Visible = false
+	-- Quick toggle: summon/despawn the active pet, or open the Pet Shop
+	-- if the player has no pets yet.
+	if not playerData.pets or next(playerData.pets) == nil then
+		openModal("🐉 Pet Shop", "petshop")
+		buildPetShop()
+		return
+	end
+	local remote = ClientRemotes.Get("TogglePet")
+	if remote and remote:IsA("RemoteEvent") then
+		(remote :: RemoteEvent):FireServer()
+	end
+end)
 menuBtn.MouseButton1Click:Connect(function()
 	sideMenu.Visible = not sideMenu.Visible
 	if sideMenu.Visible then closeModal() end
@@ -527,6 +969,109 @@ if openShopRemote and openShopRemote:IsA("RemoteEvent") then
 		elseif shopKind == "Upgrades" then
 			openModal("⬆ Upgrades", "upgrades")
 			buildUpgrades()
+		end
+	end)
+end
+
+-- World Store: "store" opens the item tab, "weather" opens the weather tab.
+local openWorldStoreRemote = ClientRemotes.Get("OpenWorldStore")
+if openWorldStoreRemote and openWorldStoreRemote:IsA("RemoteEvent") then
+	(openWorldStoreRemote :: RemoteEvent).OnClientEvent:Connect(function(tab: any)
+		sideMenu.Visible = false
+		openModal("🌍 World Store", "worldstore")
+		buildWorldStore(if tab == "weather" then "weather" else "store")
+	end)
+end
+
+-- Trade Post proximity: open the trade window.
+local openTradeRemote = ClientRemotes.Get("OpenTradeUI")
+if openTradeRemote and openTradeRemote:IsA("RemoteEvent") then
+	(openTradeRemote :: RemoteEvent).OnClientEvent:Connect(function()
+		sideMenu.Visible = false
+		openModal("🤝 Trade", "trade")
+		buildTrade()
+	end)
+end
+
+-- Trade state pushes from the server.
+local tradeUpdatedRemote = ClientRemotes.Get("TradeUpdated")
+if tradeUpdatedRemote and tradeUpdatedRemote:IsA("RemoteEvent") then
+	(tradeUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" then return end
+		local kind = payload.type
+		if kind == "request" then
+			-- Incoming trade request: ask the user to accept/decline.
+			tradeState.hasRequest = true
+			tradeState.partnerName = payload.fromName
+			tradeState.partnerUserId = payload.fromUserId
+			tradeState.myOffer = 0
+			tradeState.partnerOffer = 0
+			if currentModal == "trade" then buildTrade() end
+			notify("🤝 " .. tostring(payload.fromName) .. " wants to trade with you!", "Info")
+		elseif kind == "request_expired" then
+			notify("The trade request timed out.", "Info")
+			tradeState.hasRequest = false
+			if currentModal == "trade" then buildTrade() end
+		elseif kind == "active" then
+			tradeState.hasRequest = false
+			tradeState.partnerName = payload.partnerName
+			tradeState.partnerUserId = payload.partnerUserId
+			tradeState.myOffer = payload.myOffer or 0
+			tradeState.partnerOffer = payload.partnerOffer or 0
+			if currentModal == "trade" then buildTrade() end
+		elseif kind == "offer" then
+			tradeState.myOffer = payload.myOffer or 0
+			tradeState.partnerOffer = payload.partnerOffer or 0
+			if currentModal == "trade" then buildTrade() end
+		elseif kind == "completed" then
+			notify("Trade complete! Gave " .. tostring(payload.gave or 0)
+				.. "c, received " .. tostring(payload.received or 0) .. "c.", "Success")
+			tradeState.partnerName = nil
+			tradeState.partnerUserId = nil
+			tradeState.myOffer = 0
+			tradeState.partnerOffer = 0
+			tradeState.hasRequest = false
+			if currentModal == "trade" then buildTrade() end
+		elseif kind == "cancelled" then
+			notify("Trade cancelled.", "Info")
+			tradeState.partnerName = nil
+			tradeState.partnerUserId = nil
+			tradeState.myOffer = 0
+			tradeState.partnerOffer = 0
+			tradeState.hasRequest = false
+			if currentModal == "trade" then buildTrade() end
+		end
+	end)
+end
+
+-- Live world player roster (Growtopia-style shared room).
+local worldPlayersRemote = ClientRemotes.Get("WorldPlayers")
+if worldPlayersRemote and worldPlayersRemote:IsA("RemoteEvent") then
+	(worldPlayersRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) == "table" and type(payload.players) == "table" then
+			worldPlayers = payload.players
+		end
+	end)
+end
+
+-- Land ownership updates (when a player buys land, the world expands).
+local landUpdatedRemote = ClientRemotes.Get("LandUpdated")
+if landUpdatedRemote and landUpdatedRemote:IsA("RemoteEvent") then
+	(landUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) == "table" and type(payload.land) == "table" then
+			worldLand = payload.land
+		end
+	end)
+end
+
+-- Pet state updates (active pet summoned/dismissed/bought).
+local petUpdatedRemote = ClientRemotes.Get("PetUpdated")
+if petUpdatedRemote and petUpdatedRemote:IsA("RemoteEvent") then
+	(petUpdatedRemote :: RemoteEvent).OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" then return end
+		if type(payload.pets) == "table" then playerData.pets = payload.pets end
+		if type(payload.activePet) == "string" or payload.activePet == nil then
+			playerData.activePet = payload.activePet
 		end
 	end)
 end
@@ -575,6 +1120,15 @@ local function fetchData()
 			if type(d.basketLevel) == "number"  then playerData.basketLevel = d.basketLevel end
 			if type(d.firstHarvestCompleted) == "boolean" then
 				playerData.firstHarvestCompleted = d.firstHarvestCompleted
+			end
+			if type(d.weatherTickets) == "table" then
+				playerData.weatherTickets = d.weatherTickets
+			end
+			if type(d.pets) == "table" then
+				playerData.pets = d.pets
+			end
+			if type(d.activePet) == "string" or d.activePet == nil then
+				playerData.activePet = d.activePet
 			end
 		end
 	end

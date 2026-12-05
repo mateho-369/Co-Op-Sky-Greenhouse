@@ -190,9 +190,22 @@ local function restock()
 	for _, cropName in ipairs(GameConfig.CommonCrops) do
 		stock[cropName] = GameConfig.Shop.commonStockPerRestock
 	end
+	for _, cropName in ipairs(GameConfig.UncommonCrops) do
+		stock[cropName] = GameConfig.Shop.uncommonStockPerRestock
+	end
 	for _, cropName in ipairs(GameConfig.RareCrops) do
 		if math.random() < GameConfig.Shop.rareStockChance then
 			stock[cropName] = math.random(1, GameConfig.Shop.rareStockMax)
+		end
+	end
+	for _, cropName in ipairs(GameConfig.EpicCrops) do
+		if math.random() < GameConfig.Shop.epicStockChance then
+			stock[cropName] = math.random(1, GameConfig.Shop.epicStockMax)
+		end
+	end
+	for _, cropName in ipairs(GameConfig.LegendaryCrops) do
+		if math.random() < GameConfig.Shop.legendaryStockChance then
+			stock[cropName] = math.random(1, GameConfig.Shop.legendaryStockMax)
 		end
 	end
 	nextRestockAt = Workspace:GetServerTimeNow() + GameConfig.Shop.restockIntervalSeconds

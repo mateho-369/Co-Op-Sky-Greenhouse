@@ -31,6 +31,9 @@ export type PlayerData = {
 	processedReceipts: { [string]: boolean },
 	unlockedPlots: number,
 	firstHarvestCompleted: boolean,
+	weatherTickets: { [string]: number }, -- purchased weather tickets ready to activate
+	pets: { [string]: boolean }, -- owned pet types (pet key -> true)
+	activePet: string?, -- currently summoned pet type (nil = no pet out)
 }
 
 local DATASTORE_NAME = "CoOpSkyGreenhouseData"
@@ -59,6 +62,9 @@ local function defaultData(): PlayerData
 		processedReceipts = {},
 		unlockedPlots = 0,
 		firstHarvestCompleted = false,
+		weatherTickets = {},
+		pets = {},
+		activePet = nil,
 	}
 end
 
@@ -124,6 +130,30 @@ local function normalize(raw: any): PlayerData
 				if type(receiptId) == "string" and processed == true then
 					data.processedReceipts[receiptId] = true
 				end
+			end
+		end
+		if type(raw.weatherTickets) == "table" then
+			for key, count in pairs(raw.weatherTickets) do
+				if type(key) == "string" and GameConfig.GetWeatherItem(key) ~= nil then
+					local normalizedCount = integer(count, 0)
+					if normalizedCount > 0 then
+						data.weatherTickets[key] = normalizedCount
+					end
+				end
+			end
+		end
+		if type(raw.pets) == "table" then
+			for key, owned in pairs(raw.pets) do
+				if type(key) == "string" and GameConfig.GetPetType(key) ~= nil
+					and owned == true then
+					data.pets[key] = true
+				end
+			end
+		end
+		if type(raw.activePet) == "string" and GameConfig.GetPetType(raw.activePet) ~= nil then
+			-- Only keep activePet if the player actually owns it.
+			if data.pets[raw.activePet] then
+				data.activePet = raw.activePet
 			end
 		end
 	end
@@ -222,6 +252,68 @@ local function onGetPlayerData(player: Player): any
 		return data
 	end
 	return defaultData()
+end
+
+-- ── World data (shared land ownership) ─────────────────────────────────────
+-- Land purchases are global world upgrades (any player's purchase expands
+-- the world for everyone), so they are stored under a single world key,
+-- not per-player. This keeps land ownership safe across saves.
+local WORLD_DATA_KEY = "world_land"
+local worldLand: { string } = {} -- owned land slot ids
+
+function DataManager.LoadWorldLand(): { string }
+	if not dataStore then
+		return {}
+	end
+	local ok, raw = pcall(function()
+		return dataStore:GetAsync(WORLD_DATA_KEY)
+	end)
+	if ok and type(raw) == "table" then
+		local result: { string } = {}
+		for _, id in ipairs(raw) do
+			if type(id) == "string" and GameConfig.GetLandSlot(id) ~= nil then
+				table.insert(result, id)
+			end
+		end
+		worldLand = result
+		return result
+	end
+	return {}
+end
+
+function DataManager.SaveWorldLand(): boolean
+	if not dataStore then
+		return false
+	end
+	local ok = pcall(function()
+		dataStore:SetAsync(WORLD_DATA_KEY, worldLand)
+	end)
+	if not ok then
+		warn("[CoOp] DataManager: failed to save world land data")
+	end
+	return ok
+end
+
+function DataManager.GetOwnedLand(): { string }
+	local result: { string } = {}
+	for _, id in ipairs(worldLand) do
+		table.insert(result, id)
+	end
+	return result
+end
+
+function DataManager.OwnLand(id: string): boolean
+	if not GameConfig.GetLandSlot(id) then
+		return false
+	end
+	for _, owned in ipairs(worldLand) do
+		if owned == id then
+			return false
+		end
+	end
+	table.insert(worldLand, id)
+	DataManager.SaveWorldLand()
+	return true
 end
 
 function DataManager.Init()
@@ -386,6 +478,85 @@ function DataManager.SetPassFlag(player: Player, flagName: string, enabled: bool
 		return
 	end
 	data.passFlags[flagName] = enabled
+end
+
+function DataManager.AddWeatherTicket(player: Player, key: string, count: number)
+	local data = sessions[player]
+	if not data then
+		return
+	end
+	if not GameConfig.GetWeatherItem(key) then
+		return
+	end
+	data.weatherTickets[key] = (data.weatherTickets[key] or 0) + math.max(0, math.floor(count))
+end
+
+function DataManager.RemoveWeatherTicket(player: Player, key: string): boolean
+	local data = sessions[player]
+	if not data then
+		return false
+	end
+	local count = data.weatherTickets[key] or 0
+	if count <= 0 then
+		return false
+	end
+	data.weatherTickets[key] = count - 1
+	if data.weatherTickets[key] <= 0 then
+		data.weatherTickets[key] = nil
+	end
+	return true
+end
+
+function DataManager.GetWeatherTicketCount(player: Player, key: string): number
+	local data = sessions[player]
+	if not data then
+		return 0
+	end
+	return data.weatherTickets[key] or 0
+end
+
+function DataManager.AddPet(player: Player, key: string): boolean
+	local data = sessions[player]
+	if not data then
+		return false
+	end
+	if not GameConfig.GetPetType(key) then
+		return false
+	end
+	data.pets[key] = true
+	return true
+end
+
+function DataManager.HasPet(player: Player, key: string): boolean
+	local data = sessions[player]
+	if not data then
+		return false
+	end
+	return data.pets[key] == true
+end
+
+function DataManager.SetActivePet(player: Player, key: string?): boolean
+	local data = sessions[player]
+	if not data then
+		return false
+	end
+	if key == nil then
+		data.activePet = nil
+		return true
+	end
+	if not GameConfig.GetPetType(key) or not data.pets[key] then
+		return false
+	end
+	data.activePet = key
+	return true
+end
+
+function DataManager.GetActivePet(player: Player): string?
+	local data = sessions[player]
+	if not data then
+		return nil
+	end
+	return data.activePet
 end
 
 function DataManager.GetPassFlag(player: Player, flagName: string): boolean

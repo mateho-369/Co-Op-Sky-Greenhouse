@@ -760,7 +760,18 @@ local function awardHarvest(player: Player, plot: PlotState)
 	local mutMult = crop.mutation[string.lower(plot.mutation)] or 1
 	local combo   = TeamSessionManager.GetMultiplier()
 	local rebirth = DataManager.GetRebirthMultiplier(data)
-	local reward  = math.floor(crop.sellValue * mutMult * combo * rebirth)
+	local coinMult = getPlayerCoinMultiplier(player)
+
+	-- Luck Boost: a chance to upgrade the crop's mutation before payout.
+	if hasLuckBoost(player) and plot.mutation == "Normal" then
+		if math.random() < 0.5 then
+			plot.mutation = "Golden"
+			mutMult = crop.mutation.golden
+			syncPlot(plot, true)
+		end
+	end
+
+	local reward  = math.floor(crop.sellValue * mutMult * combo * rebirth * coinMult)
 
 	DataManager.AddCoins(player, reward)
 	DataManager.AddHarvest(player)
@@ -823,6 +834,44 @@ local function onBuyTool(player: Player, toolName: string)
 	notify(player, tool.name .. " → " .. next.name .. "!", "Success")
 end
 
+-- ── Consumables (buy + instant-use) ────────────────────────────────────────
+local function onUseConsumable(player: Player, key: string)
+	local consumable = GameConfig.GetConsumable(key)
+	if not consumable then
+		notify(player, "That item is not available.", "Warning")
+		return
+	end
+	local data = DataManager.GetData(player)
+	if not data then return end
+
+	-- Cooldown check.
+	local cds = consumableCooldowns[player]
+	if cds and (cds[key] or 0) > Workspace:GetServerTimeNow() then
+		notify(player, "Wait a moment before using this again.", "Warning")
+		return
+	end
+	-- Coin check.
+	if data.coins < consumable.cost then
+		notify(player, "Not enough coins for " .. consumable.label .. ".", "Warning")
+		return
+	end
+
+	-- Deduct coins, set cooldown, apply the effect.
+	data.coins -= consumable.cost
+	local cds2 = consumableCooldowns[player]
+	if not cds2 then
+		cds2 = {}
+		consumableCooldowns[player] = cds2
+	end
+	cds2[key] = Workspace:GetServerTimeNow() + (consumable.cooldownSeconds or 0)
+	DataManager.NotifyChanged(player)
+	DataManager.SavePlayer(player)
+
+	local duration = consumable.duration or 0
+	FarmManager.ApplyConsumableEffect(player, consumable.effect, duration)
+	notify(player, consumable.label .. " used!", "Success")
+end
+
 -- ── Weather reactions ─────────────────────────────────────────────────────────
 
 local function applyBubbleRain()
@@ -851,6 +900,83 @@ local function applyStarfall()
 	notify(nil, "Starfall!  Mature crops may have mutated.", "Info")
 end
 
+-- ── Consumable effects ──────────────────────────────────────────────────────
+-- Time-based per-player buffs (coin multipliers + luck) and world-wide instant
+-- effects. Buffs are stored in memory only (session state), so there is no
+-- persistence or data-loss risk. Expired buffs are cleaned up in the heartbeat.
+local playerBuffs: { [Player]: { doublePayout: number?, luckBoost: number?, harvestFever: number? } } = {}
+-- Per-player consumable cooldowns (memory only).
+local consumableCooldowns: { [Player]: { [string]: number } } = {}
+
+local function applyInstantGrow()
+	for _, plot in pairs(plots) do
+		if plot.crop and plot.growth < 1 and plot.part.Parent then
+			plot.growth = 1
+			syncPlot(plot, true)
+		end
+	end
+	notify(nil, "Instant Grow! All planted crops are now mature.", "Success")
+end
+
+local function applySuperWater()
+	for _, plot in pairs(plots) do
+		if plot.crop and plot.growth < 1 and plot.part.Parent then
+			plot.growth  = math.min(1, plot.growth + 0.8)
+			plot.watered = true
+			syncPlot(plot, true)
+		end
+	end
+	notify(nil, "Super Water! All crops have been watered.", "Success")
+end
+
+local function applyPlayerBuff(player: Player, effect: string, duration: number)
+	local b = playerBuffs[player]
+	if not b then
+		b = {}
+		playerBuffs[player] = b
+	end
+	if effect == "doublePayout" then b.doublePayout = Workspace:GetServerTimeNow() + duration
+	elseif effect == "luckBoost" then b.luckBoost = Workspace:GetServerTimeNow() + duration
+	elseif effect == "harvestFever" then b.harvestFever = Workspace:GetServerTimeNow() + duration end
+end
+
+local function getPlayerCoinMultiplier(player: Player): number
+	local b = playerBuffs[player]
+	if not b then return 1 end
+	local now = Workspace:GetServerTimeNow()
+	local mult = 1
+	if b.doublePayout and b.doublePayout > now then mult *= 2 end
+	if b.harvestFever and b.harvestFever > now then mult *= 3 end
+	return mult
+end
+
+local function hasLuckBoost(player: Player): boolean
+	local b = playerBuffs[player]
+	if not b or not b.luckBoost then return false end
+	return b.luckBoost > Workspace:GetServerTimeNow()
+end
+
+local function clearExpiredBuffs()
+	local now = Workspace:GetServerTimeNow()
+	for player, b in pairs(playerBuffs) do
+		if (b.doublePayout and b.doublePayout <= now)
+			or (b.luckBoost and b.luckBoost <= now)
+			or (b.harvestFever and b.harvestFever <= now) then
+			playerBuffs[player] = nil
+		end
+	end
+end
+
+-- Public API used by the World Store's UseConsumable handler.
+function FarmManager.ApplyConsumableEffect(player: Player, effect: string, duration: number): boolean
+	if effect == "instantGrow" then applyInstantGrow(); return true
+	elseif effect == "superWater" then applySuperWater(); return true
+	elseif effect == "doublePayout" or effect == "luckBoost" or effect == "harvestFever" then
+		applyPlayerBuff(player, effect, duration); return true
+	end
+	return false
+end
+
 -- ── Heartbeat ────────────────────────────────────────────────────────────────
 
 local function onHeartbeat(dt: number)
@@ -867,10 +993,14 @@ local function onHeartbeat(dt: number)
 
 	local wt = WeatherManager.GetCurrentType()
 	if wt ~= lastWeatherType then
-		if wt == "BubbleRain" then applyBubbleRain()
-		elseif wt == "Starfall" then applyStarfall() end
+		-- Rain-type weather auto-waters crops; star-type weather mutates.
+		local waters = (wt == "BubbleRain" or wt == "DoubleRain" or wt == "CosmicStorm")
+		local stars = (wt == "Starfall" or wt == "GoldenStarfall" or wt == "CosmicStorm")
+		if waters then applyBubbleRain() end
+		if stars then applyStarfall() end
 		lastWeatherType = wt
 	end
+	clearExpiredBuffs()
 end
 
 -- ── Init ─────────────────────────────────────────────────────────────────────
@@ -902,6 +1032,7 @@ function FarmManager.Init()
 	bindEvent("WaterPlant",   onWaterPlant)
 	bindEvent("HarvestPlant", onHarvestPlant)
 	bindEvent("BuyTool",      onBuyTool)
+	bindEvent("UseConsumable", onUseConsumable)
 
 	Players.PlayerAdded:Connect(function()
 		ensurePlots() -- re-run if ExtraPlotSlot pass holder joins

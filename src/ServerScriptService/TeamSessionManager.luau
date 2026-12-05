@@ -48,13 +48,15 @@ local function broadcast()
 end
 
 local function ensureSpawn()
-	-- Always destroy stale spawn from .rbxlx and recreate at correct position
+	-- Always destroy stale spawn from .rbxlx and recreate at the lobby
+	-- (Growtopia-style: players gather in the shared World Lobby first).
 	local existing = Workspace:FindFirstChild("TeamSpawn")
 	if existing then existing:Destroy() end
+	local spawnPos = GameConfig.World.lobbySpawn
 	local p = Instance.new("Part")
 	p.Name       = "TeamSpawn"
 	p.Size       = Vector3.new(10, 1, 10)
-	p.Position   = Vector3.new(0, GameConfig.World.islandTopY + 1, 0)
+	p.Position   = spawnPos
 	p.Anchored   = true
 	p.CanCollide = true
 	p.Transparency = 0
@@ -70,7 +72,7 @@ local function ensureSpawn()
 	local lbl = Instance.new("TextLabel")
 	lbl.Size                   = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Text                   = "⬇  START HERE  ⬇"
+	lbl.Text                   = "⬇  WORLD LOBBY  ⬇"
 	lbl.TextColor3             = Color3.fromRGB(80, 220, 80)
 	lbl.Font                   = Enum.Font.GothamBold
 	lbl.TextScaled             = true
