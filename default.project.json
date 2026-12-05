@@ -47,6 +47,9 @@
         },
         "MainHUD": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/MainHUD.client.luau"
+        },
+        "WeatherVisuals": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WeatherVisuals.client.luau"
         }
       }
     }

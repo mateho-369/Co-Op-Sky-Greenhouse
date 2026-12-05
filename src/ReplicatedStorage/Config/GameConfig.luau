@@ -65,13 +65,34 @@ GameConfig.World = {
 }
 
 GameConfig.Visual = {
+	-- Core surface palette (pastel, cozy, all-ages)
 	grass = Color3.fromRGB(110, 231, 135),
+	grassDark = Color3.fromRGB(92, 198, 112),
 	soil = Color3.fromRGB(214, 168, 124),
+	soilDark = Color3.fromRGB(150, 110, 74),
 	wood = Color3.fromRGB(139, 90, 43),
+	woodDark = Color3.fromRGB(96, 60, 30),
 	cream = Color3.fromRGB(255, 248, 231),
 	cloud = Color3.fromRGB(248, 250, 252),
 	blush = Color3.fromRGB(252, 231, 243),
 	gold = Color3.fromRGB(255, 215, 110),
+	-- Glass / greenhouse
+	glass = Color3.fromRGB(180, 235, 250),
+	glassTint = Color3.fromRGB(150, 215, 245),
+	-- Stone / path
+	stone = Color3.fromRGB(196, 190, 178),
+	stoneDark = Color3.fromRGB(140, 134, 122),
+	-- Nature decor
+	leaf = Color3.fromRGB(74, 190, 106),
+	leafDark = Color3.fromRGB(48, 130, 70),
+	bark = Color3.fromRGB(102, 68, 42),
+	flowerPink = Color3.fromRGB(255, 140, 180),
+	flowerYellow = Color3.fromRGB(255, 225, 110),
+	flowerWhite = Color3.fromRGB(255, 255, 255),
+	-- Metal / mechanical
+	metal = Color3.fromRGB(120, 124, 132),
+	metalDark = Color3.fromRGB(70, 72, 78),
+	-- Rainbow bridge stripes (7 colors)
 	bridge = {
 		Color3.fromRGB(255, 111, 145),
 		Color3.fromRGB(255, 170, 105),
@@ -81,11 +102,17 @@ GameConfig.Visual = {
 		Color3.fromRGB(135, 155, 255),
 		Color3.fromRGB(200, 145, 255),
 	},
+	-- Lighting (cozy midday)
 	lighting = {
 		brightness = 2.6,
 		ambient = Color3.fromRGB(165, 175, 200),
 		outdoorAmbient = Color3.fromRGB(145, 160, 195),
 		colorShiftTop = Color3.fromRGB(255, 235, 195),
+	},
+	-- Sky gradient colors (used for the skybox feel)
+	sky = {
+		top = Color3.fromRGB(120, 190, 255),
+		bottom = Color3.fromRGB(200, 230, 255),
 	},
 }
 
