@@ -117,27 +117,53 @@ local function buildRegion(slot: any)
 	buildPath(region, slot)
 
 	-- Trees and bushes for a lived-in region.
+	-- Stone underlay beneath the platform for depth.
+	local underlay = Instance.new("Part")
+	underlay.Name = "RegionUnderlay"
+	underlay.Size = Vector3.new(slot.size.X + 2, 2, slot.size.Z + 2)
+	underlay.Position = Vector3.new(slot.center.X, slot.center.Y - 2.5, slot.center.Z)
+	underlay.Material = Enum.Material.SmoothPlastic
+	underlay.Color = GameConfig.Visual.stoneDark
+	underlay.Anchored = true
+	underlay.CanCollide = false
+	underlay.Transparency = 0.2
+	underlay.Parent = region
+
+	-- Cloud under the region for the floating-island feel.
+	for index = 1, 3 do
+		decorPart(region, "RegionCloud" .. tostring(index), Vector3.new(14, 8, 11),
+			CFrame.new(slot.center.X - 8 + index * 8, slot.center.Y - 5, slot.center.Z + 4),
+			if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud,
+			Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+	end
+
 	local treeCount = 4
 	for index = 1, treeCount do
 		local tx = math.random(-halfX + 6, halfX - 6)
 		local tz = math.random(-halfZ + 6, halfZ - 6)
-		decorPart(region, "TreeTrunk" .. tostring(index), Vector3.new(1.4, 6, 1.4),
-			CFrame.new(slot.center.X + tx, slot.center.Y + 3, slot.center.Z + tz),
-			GameConfig.Visual.bark, Enum.Material.SmoothPlastic, true)
-		for _, off in ipairs({ Vector3.new(0, 4, 0), Vector3.new(2, 3.5, 0), Vector3.new(-2, 3.5, 0) }) do
-			decorPart(region, "Canopy" .. tostring(index), Vector3.new(3, 3, 3),
-				CFrame.new(slot.center.X + tx + off.X, slot.center.Y + 5 + off.Y, slot.center.Z + tz),
-				GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		decorPart(region, "TreeTrunk" .. tostring(index), Vector3.new(1.5, 7, 1.5),
+			CFrame.new(slot.center.X + tx, slot.center.Y + 3.5, slot.center.Z + tz),
+			GameConfig.Visual.bark, Enum.Material.Wood, true, Enum.PartType.Cylinder)
+		for _, off in ipairs({ Vector3.new(0, 4.5, 0), Vector3.new(2.2, 4, 0.5), Vector3.new(-2.2, 4, 0.5), Vector3.new(0.5, 4, 2.2), Vector3.new(-0.5, 4, -2.2) }) do
+			decorPart(region, "Canopy" .. tostring(index), Vector3.new(3.2, 3.2, 3.2),
+				CFrame.new(slot.center.X + tx + off.X, slot.center.Y + 5.5 + off.Y, slot.center.Z + tz + off.Z),
+				if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
+				Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 		end
+		decorPart(region, "CanopyTop" .. tostring(index), Vector3.new(2.4, 2.4, 2.4),
+			CFrame.new(slot.center.X + tx, slot.center.Y + 8, slot.center.Z + tz),
+			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 	end
 
-	-- Bushes.
-	for index = 1, 6 do
+	-- Bushes (clustered pairs for a fuller look).
+	for index = 1, 5 do
 		local bx = math.random(-halfX + 5, halfX - 5)
 		local bz = math.random(-halfZ + 5, halfZ - 5)
-		decorPart(region, "Bush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
-			CFrame.new(slot.center.X + bx, slot.center.Y + 0.8, slot.center.Z + bz),
-			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		for _, off in ipairs({ Vector3.new(0, 0, 0), Vector3.new(1.4, 0, 0.3) }) do
+			decorPart(region, "Bush" .. tostring(index), Vector3.new(2.2, 1.7, 2.2),
+				CFrame.new(slot.center.X + bx + off.X, slot.center.Y + 0.85 + off.Y, slot.center.Z + bz + off.Z),
+				GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		end
 	end
 
 	-- A small sign so players know the region name.

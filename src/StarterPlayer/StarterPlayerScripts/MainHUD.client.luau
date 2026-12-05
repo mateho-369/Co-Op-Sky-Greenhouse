@@ -56,6 +56,7 @@ local tradeState: {
 
 -- ── Helpers ──────────────────────────────────────────────────────────────────
 
+-- Premium glassmorphic panel with soft shadow + light edge.
 local function frame(parent: Instance, size: UDim2, pos: UDim2, bg: Color3, alpha: number, radius: number): Frame
 	local f = Instance.new("Frame")
 	f.Size = size
@@ -68,16 +69,24 @@ local function frame(parent: Instance, size: UDim2, pos: UDim2, bg: Color3, alph
 		local c = Instance.new("UICorner", f)
 		c.CornerRadius = UDim.new(0, radius)
 	end
-	-- Soft inner stroke for a polished, defined look
+	-- Soft light inner stroke for a polished, defined look
 	local s = Instance.new("UIStroke", f)
 	s.Color = Color3.new(1, 1, 1)
 	s.Thickness = 2
-	s.Transparency = 0.25
+	s.Transparency = 0.3
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	-- Drop shadow for depth off the screen
+	local sh = Instance.new("UIDropShadow", f)
+	sh.Color = Color3.new(0, 0, 0)
+	sh.BlurSize = 12
+	sh.Distance = 6
+	sh.Offset = Vector2.new(0, 4)
+	sh.Transparency = 0.4
 	return f
 end
 
-local function label(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, fontSize: number): TextLabel
+-- Centered, bold label with an optional glow.
+local function label(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, fontSize: number, glow: boolean?): TextLabel
 	local l = Instance.new("TextLabel")
 	l.Size = size
 	l.Position = pos
@@ -90,9 +99,17 @@ local function label(parent: Instance, text: string, size: UDim2, pos: UDim2, co
 	l.TextYAlignment = Enum.TextYAlignment.Center
 	l.TextWrapped = true
 	l.Parent = parent
+	if glow then
+		local g = Instance.new("UITextStroke", l)
+		g.Color = color
+		g.Thickness = 2
+		g.Transparency = 0.6
+		g.Outline = true
+	end
 	return l
 end
 
+-- Premium button: rounded, layered stroke, lift + glow on hover.
 local function button(parent: Instance, text: string, size: UDim2, pos: UDim2, bg: Color3): TextButton
 	local b = Instance.new("TextButton")
 	b.Size = size
@@ -105,21 +122,51 @@ local function button(parent: Instance, text: string, size: UDim2, pos: UDim2, b
 	b.BorderSizePixel = 0
 	b.Parent = parent
 	local c = Instance.new("UICorner", b)
-	c.CornerRadius = UDim.new(0, 10)
-	-- Definition stroke + subtle shadow for depth
+	c.CornerRadius = UDim.new(0, 12)
+	-- Light top edge + dark definition for depth
 	local s = Instance.new("UIStroke", b)
 	s.Color = Color3.new(0, 0, 0)
 	s.Thickness = 2
-	s.Transparency = 0.25
+	s.Transparency = 0.3
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	-- Highlight on hover
+	local sh = Instance.new("UIDropShadow", b)
+	sh.Color = Color3.new(0, 0, 0)
+	sh.BlurSize = 8
+	sh.Distance = 4
+	sh.Offset = Vector2.new(0, 3)
+	sh.Transparency = 0.45
+	-- Lift + glow on hover
 	b.MouseEnter:Connect(function()
-		s.Transparency = 0.1
+		s.Transparency = 0.05
+		sh.Transparency = 0.25
+		b.Size = UDim2.new(b.Size.X.Scale, b.Size.X.Offset, b.Size.Y.Scale, b.Size.Y.Offset - 2)
 	end)
 	b.MouseLeave:Connect(function()
-		s.Transparency = 0.25
+		s.Transparency = 0.3
+		sh.Transparency = 0.45
+		b.Size = UDim2.new(b.Size.X.Scale, b.Size.X.Offset, b.Size.Y.Scale, b.Size.Y.Offset + 2)
 	end)
 	return b
+end
+
+-- Premium dark glass card row used inside shop popups (light text on dark glass).
+local function card(parent: Instance, size: UDim2, pos: UDim2, order: number?): Frame
+	local r = frame(parent, size, pos, Color3.fromRGB(42, 36, 58), 0.08, 12)
+	r.LayoutOrder = order or 0
+	-- Subtle gold-tinted top edge to separate cards
+	local edge = Instance.new("UIStroke", r)
+	edge.Color = Color3.fromRGB(255, 210, 130)
+	edge.Thickness = 1
+	edge.Transparency = 0.35
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	return r
+end
+
+-- Left-aligned label suited to card rows (light text).
+local function cardLabel(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, fontSize: number): TextLabel
+	local l = label(parent, text, size, pos, color, fontSize)
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	return l
 end
 
 -- ── ScreenGui ────────────────────────────────────────────────────────────────
@@ -157,13 +204,24 @@ Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportCamera)
 local topBar = frame(gui,
 	UDim2.new(1, 0, 0, 64),
 	UDim2.new(0, 0, 0, 0),
-	Color3.fromRGB(30, 20, 10), 0.25, 0)
+	Color3.fromRGB(22, 18, 32), 0.32, 0)
+-- Golden accent line along the bottom edge of the top bar
+local topBarAccent = Instance.new("Frame")
+topBarAccent.Name = "TopBarAccent"
+topBarAccent.Size = UDim2.new(1, 0, 0, 3)
+topBarAccent.Position = UDim2.new(0, 0, 0, 61)
+topBarAccent.BackgroundColor3 = Color3.fromRGB(255, 200, 110)
+topBarAccent.BackgroundTransparency = 0.6
+topBarAccent.BorderSizePixel = 0
+local accentCorner = Instance.new("UICorner", topBarAccent)
+accentCorner.CornerRadius = UDim.new(0, 0)
+topBarAccent.Parent = topBar
 
-local coinsLbl   = label(topBar, "🪙 Coins: 0",    UDim2.new(0.16,0,1,0), UDim2.new(0.00,0,0,0), Color3.fromRGB(255,215,0),   20)
-local gemsLbl    = label(topBar, "💎 Gems: 0",     UDim2.new(0.13,0,1,0), UDim2.new(0.16,0,0,0), Color3.fromRGB(120,200,255), 18)
-local rebirthLbl = label(topBar, "🔁 Rebirths: 0", UDim2.new(0.17,0,1,0), UDim2.new(0.29,0,0,0), Color3.fromRGB(200,160,255), 18)
-local comboBadge = label(topBar, "",               UDim2.new(0.14,0,1,0), UDim2.new(0.46,0,0,0), Color3.fromRGB(255,120,60),  18)
-local weatherLbl = label(topBar, "",               UDim2.new(0.26,0,1,0), UDim2.new(0.60,0,0,0), Color3.new(1, 1, 1),      17)
+local coinsLbl   = label(topBar, "🪙 Coins: 0",    UDim2.new(0.16,0,1,0), UDim2.new(0.00,0,0,0), Color3.fromRGB(255,215,0),   20, true)
+local gemsLbl    = label(topBar, "💎 Gems: 0",     UDim2.new(0.13,0,1,0), UDim2.new(0.16,0,0,0), Color3.fromRGB(120,200,255), 18, true)
+local rebirthLbl = label(topBar, "🔁 Rebirths: 0", UDim2.new(0.17,0,1,0), UDim2.new(0.29,0,0,0), Color3.fromRGB(200,160,255), 18, true)
+local comboBadge = label(topBar, "",               UDim2.new(0.14,0,1,0), UDim2.new(0.46,0,0,0), Color3.fromRGB(255,120,60),  18, true)
+local weatherLbl = label(topBar, "",               UDim2.new(0.26,0,1,0), UDim2.new(0.60,0,0,0), Color3.new(1, 1, 1),      17, true)
 local menuBtn    = button(topBar, "☰ Menu",         UDim2.new(0.14,0,0,62), UDim2.new(0.86,0,0,1), Color3.fromRGB(255,170,80))
 for _, topBarLabel in ipairs({ coinsLbl, gemsLbl, rebirthLbl, comboBadge, weatherLbl }) do
 	topBarLabel.TextScaled = true
@@ -176,27 +234,45 @@ menuBtn.TextScaled = true
 local botBar = frame(gui,
 	UDim2.new(1, 0, 0, 64),
 	UDim2.new(0, 0, 1, -64),   -- anchored to very bottom of screen
-	Color3.fromRGB(30, 20, 10), 0.25, 0)
+	Color3.fromRGB(22, 18, 32), 0.32, 0)
+-- Golden accent line along the top edge of the bottom bar
+local botBarAccent = Instance.new("Frame")
+botBarAccent.Name = "BotBarAccent"
+botBarAccent.Size = UDim2.new(1, 0, 0, 3)
+botBarAccent.Position = UDim2.new(0, 0, 0, 0)
+botBarAccent.BackgroundColor3 = Color3.fromRGB(255, 200, 110)
+botBarAccent.BackgroundTransparency = 0.6
+botBarAccent.BorderSizePixel = 0
+botBarAccent.Parent = botBar
 
-local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.140,0,0,62), UDim2.new(0.00, 0, 0, 1), Color3.fromRGB(80,180,80))
-local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.140,0,0,62), UDim2.new(0.145,0, 0, 1), Color3.fromRGB(220,140,40))
-local teamBtn   = button(botBar, "👥 Team",         UDim2.new(0.140,0,0,62), UDim2.new(0.29, 0, 0, 1), Color3.fromRGB(140,100,220))
-local petBtn    = button(botBar, "🐉 Pet",         UDim2.new(0.140,0,0,62), UDim2.new(0.435,0,0, 1), Color3.fromRGB(180,90,180))
-local worldBtn  = button(botBar, "🌍 Store",        UDim2.new(0.140,0,0,62), UDim2.new(0.58, 0, 0, 1), Color3.fromRGB(220,120,200))
-local tradeBtn  = button(botBar, "🤝 Trade",        UDim2.new(0.140,0,0,62), UDim2.new(0.725,0,0, 1), Color3.fromRGB(100,200,220))
-local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.140,0,0,62), UDim2.new(0.87, 0, 0, 1), Color3.fromRGB(80,140,220))
+local seedsBtn  = button(botBar, "🌱 Seeds",        UDim2.new(0.140,0,0,62), UDim2.new(0.00, 0, 0, 1), Color3.fromRGB(70,170,90))
+local upgradeBtn= button(botBar, "⬆ Upgrades",      UDim2.new(0.140,0,0,62), UDim2.new(0.145,0, 0, 1), Color3.fromRGB(210,130,40))
+local teamBtn   = button(botBar, "👥 Team",         UDim2.new(0.140,0,0,62), UDim2.new(0.29, 0, 0, 1), Color3.fromRGB(130,90,210))
+local petBtn    = button(botBar, "🐉 Pet",         UDim2.new(0.140,0,0,62), UDim2.new(0.435,0,0, 1), Color3.fromRGB(170,80,170))
+local worldBtn  = button(botBar, "🌍 Store",        UDim2.new(0.140,0,0,62), UDim2.new(0.58, 0, 0, 1), Color3.fromRGB(210,110,190))
+local tradeBtn  = button(botBar, "🤝 Trade",        UDim2.new(0.140,0,0,62), UDim2.new(0.725,0,0, 1), Color3.fromRGB(90,190,210))
+local inviteBtn = button(botBar, "✉ Invite",         UDim2.new(0.140,0,0,62), UDim2.new(0.87, 0, 0, 1), Color3.fromRGB(70,130,210))
+for _, botBtn in ipairs({ seedsBtn, upgradeBtn, teamBtn, petBtn, worldBtn, tradeBtn, inviteBtn }) do
+	botBtn.TextScaled = true
+end
 
 -- ── Modal overlay ────────────────────────────────────────────────────────────
 
-local overlay = frame(gui, UDim2.fromScale(1,1), UDim2.fromScale(0,0), Color3.fromRGB(0,0,0), 0.5, 0)
+local overlay = frame(gui, UDim2.fromScale(1,1), UDim2.fromScale(0,0), Color3.fromRGB(0,0,0), 0.6, 0)
 overlay.Visible = false
 overlay.ZIndex  = 10
 
-local panel = frame(overlay, UDim2.new(0.9,0,0.75,0), UDim2.new(0.05,0,0.12,0), Color3.fromRGB(255,252,235), 0, 20)
+local panel = frame(overlay, UDim2.new(0.9,0,0.75,0), UDim2.new(0.05,0,0.12,0), Color3.fromRGB(30, 26, 44), 0.05, 20)
 panel.ZIndex = 11
+-- Inner highlight stroke for a glass panel feel
+local panelStroke = Instance.new("UIStroke", panel)
+panelStroke.Color = Color3.fromRGB(255, 210, 130)
+panelStroke.Thickness = 2
+panelStroke.Transparency = 0.5
+panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
-local titleLbl  = label(panel, "",       UDim2.new(0.78,0,0,44), UDim2.new(0,8,0,4),    Color3.fromRGB(80,50,10),  22)
-local closeBtn  = button(panel, "✕ Close", UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(220,80,80))
+local titleLbl  = label(panel, "",       UDim2.new(0.78,0,0,44), UDim2.new(0,8,0,4),    Color3.fromRGB(255,225,160),  22, true)
+local closeBtn  = button(panel, "✕ Close", UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(200,70,70))
 closeBtn.ZIndex = 12
 
 local scrollFrame = Instance.new("ScrollingFrame")
@@ -242,7 +318,7 @@ end
 local sideMenu = frame(gui,
 	UDim2.new(0,180,0,160),
 	UDim2.new(1,-188,0,60),
-	Color3.fromRGB(255,250,230), 0, 16)
+	Color3.fromRGB(30, 26, 44), 0.1, 16)
 sideMenu.Visible = false
 sideMenu.ZIndex  = 20
 
@@ -256,7 +332,7 @@ closeMenuBtn.ZIndex = 21
 -- ── Toast ────────────────────────────────────────────────────────────────────
 
 local toastLbl = label(gui, "", UDim2.new(0.5,0,0,48), UDim2.new(0.25,0,0,70), Color3.new(1, 1, 1), 20)
-toastLbl.BackgroundColor3     = Color3.fromRGB(30,20,10)
+toastLbl.BackgroundColor3     = Color3.fromRGB(22, 18, 32)
 toastLbl.BackgroundTransparency = 0.2
 local tc = Instance.new("UICorner", toastLbl)
 tc.CornerRadius = UDim.new(0,10)
@@ -340,13 +416,10 @@ local function buildShop()
 	for index, cropName in ipairs(GameConfig.CropList) do
 		local crop = GameConfig.Crops[cropName]
 		if not crop then continue end
-		local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-		row.LayoutOrder = index
-		local nameLbl = label(row, cropName,                       UDim2.new(0.38,0,1,0), UDim2.new(0,4,0,0),    Color3.fromRGB(80,50,10),  17)
-		local infoLbl = label(row, "Cost ?  |  Stock: ?",          UDim2.new(0.38,0,1,0), UDim2.new(0.38,0,0,0), Color3.fromRGB(100,70,30), 15)
-		local buyB    = button(row, "Buy",                          UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+		local row = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), index)
+		local nameLbl = cardLabel(row, cropName,                       UDim2.new(0.38,0,1,0), UDim2.new(0,4,0,0),    Color3.fromRGB(240,235,215), 17)
+		local infoLbl = cardLabel(row, "Cost ?  |  Stock: ?",          UDim2.new(0.38,0,1,0), UDim2.new(0.38,0,0,0), Color3.fromRGB(200,190,170), 14)
+		local buyB    = button(row, "Buy",                          UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(70,170,90))
 		shopRowRefs[cropName] = { stock = infoLbl, btn = buyB }
 		buyB.MouseButton1Click:Connect(function()
 			if (shopStock[cropName] or 0) <= 0 then return end
@@ -357,7 +430,7 @@ local function buildShop()
 			ClientAudio.Play("purchase")
 		end)
 	end
-	local cntLbl = label(scrollFrame, "Restock in --s", UDim2.new(1,0,0,30), UDim2.new(0,0,0,0), Color3.fromRGB(100,70,30), 15)
+	local cntLbl = label(scrollFrame, "Restock in --s", UDim2.new(1,0,0,30), UDim2.new(0,0,0,0), Color3.fromRGB(200,190,170), 14)
 	cntLbl.LayoutOrder = #GameConfig.CropList + 1
 	shopCountLbl = cntLbl
 	refreshShop()
@@ -375,13 +448,12 @@ local function buildUpgrades()
 			local bg = if i == cur then Color3.fromRGB(200,255,200)
 				elseif i == cur+1 then Color3.fromRGB(255,245,220)
 				else Color3.fromRGB(230,230,230)
-			local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), bg, 0, 10)
-			row.LayoutOrder = i
-			label(row, tool.name .. " — " .. tier.name, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(60,40,10), 16)
+			local row = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), i)
+			cardLabel(row, tool.name .. " — " .. tier.name, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(240,235,215), 16)
 			if i == cur then
-				label(row, "✅ Equipped", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(0,140,0), 15)
+				label(row, "✅ Equipped", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(120,220,140), 15)
 			elseif i == cur + 1 then
-				label(row, tostring(tier.cost).."c", UDim2.new(0.20,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(100,70,10), 15)
+				label(row, tostring(tier.cost).."c", UDim2.new(0.20,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(255,215,150), 15)
 				local upBtn = button(row, "Upgrade", UDim2.new(0.20,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
 				upBtn.MouseButton1Click:Connect(function()
 					local remote = ClientRemotes.Get("BuyTool")
@@ -390,7 +462,7 @@ local function buildUpgrades()
 					end
 				end)
 			else
-				label(row, "🔒 Locked", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(150,150,150), 15)
+				label(row, "🔒 Locked", UDim2.new(0.42,0,1,0), UDim2.new(0.56,0,0,0), Color3.fromRGB(180,180,190), 15)
 			end
 		end
 	end
@@ -407,9 +479,8 @@ local function buildTeam()
 		"Current combo: x" .. tostring(comboMultiplier),
 	}
 	for i, tip in ipairs(tips) do
-		local row = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(240,235,255), 0, 10)
-		row.LayoutOrder = i
-		label(row, "• "..tip, UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(60,40,80), 15)
+		local row = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), i)
+		cardLabel(row, "• "..tip, UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(225,220,240), 15)
 	end
 end
 
@@ -434,19 +505,17 @@ local function buildWorldStore(tab: string)
 		return
 	end
 	-- Item tab: show seeds + a note to visit the in-world World Store.
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(255,230,200), 0, 12)
-	intro.LayoutOrder = 0
-	label(intro, "🌍 World Store", UDim2.new(1,-16,1,0), UDim2.new(0,10,0,0), Color3.fromRGB(150,60,120), 20)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), 0)
+	label(intro, "🌍 World Store", UDim2.new(1,-16,1,0), UDim2.new(0,10,0,0), Color3.fromRGB(255,215,170), 20, true)
 	label(intro, "Buy seeds and weather tickets. Walk to the World Store in the lobby to buy weather!",
-		UDim2.new(1,-16,1,0), UDim2.new(0,38,0,0), Color3.fromRGB(120,80,40), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,38,0,0), Color3.fromRGB(205,200,185), 15)
 
 	for index, cropName in ipairs(GameConfig.CropList) do
 		local crop = GameConfig.Crops[cropName]
 		if not crop then continue end
-		local row = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-		row.LayoutOrder = index + 1
-		label(row, cropName, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(80,50,10), 17)
-		label(row, "Seed cost: " .. tostring(crop.seedCost) .. "c", UDim2.new(0.55,0,1,0), UDim2.new(0.42,0,0,0), Color3.fromRGB(100,70,30), 15)
+		local row = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), index + 1)
+		cardLabel(row, cropName, UDim2.new(0.55,0,1,0), UDim2.new(0,4,0,0), Color3.fromRGB(240,235,215), 17)
+		cardLabel(row, "Seed cost: " .. tostring(crop.seedCost) .. "c", UDim2.new(0.55,0,1,0), UDim2.new(0.42,0,0,0), Color3.fromRGB(205,200,180), 14)
 		local buyB = button(row, "Buy", UDim2.new(0.18,0,0,62), UDim2.new(0.79,0,0,1), Color3.fromRGB(80,180,80))
 		buyB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("BuySeed")
@@ -457,44 +526,40 @@ local function buildWorldStore(tab: string)
 		end)
 	end
 
-	local weatherRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(200,230,255), 0, 12)
-	weatherRow.LayoutOrder = #GameConfig.CropList + 2
-	label(weatherRow, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,80,150), 20)
+	local weatherRow = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), #GameConfig.CropList + 2)
+	label(weatherRow, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(180,210,255), 20, true)
 	label(weatherRow, "Buy tickets and activate the weather you want — from the lobby.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(60,80,120), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(200,215,235), 15)
 	local weatherBtn = button(weatherRow, "Open Weather Shop", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(120,140,220))
 	weatherBtn.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
 		buildWeatherShop()
 	end)
 
-	local consumablesRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,235,200), 0, 12)
-	consumablesRow.LayoutOrder = #GameConfig.CropList + 3
-	label(consumablesRow, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	local consumablesRow = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), #GameConfig.CropList + 3)
+	label(consumablesRow, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(255,220,170), 20, true)
 	label(consumablesRow, "Buy and instantly use powerful boosts.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(120,80,30), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(215,200,180), 15)
 	local consumablesBtn = button(consumablesRow, "Open Consumables", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,160,60))
 	consumablesBtn.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
 		buildConsumables()
 	end)
 
-	local petRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
-	petRow.LayoutOrder = #GameConfig.CropList + 4
-	label(petRow, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	local petRow = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), #GameConfig.CropList + 4)
+	label(petRow, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(235,195,245), 20, true)
 	label(petRow, "Buy flying pets that soar with you across the whole world.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(110,70,120), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(215,200,225), 15)
 	local petB = button(petRow, "Open Pet Shop", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(180,90,180))
 	petB.MouseButton1Click:Connect(function()
 		openModal("🐉 Pet Shop", "petshop")
 		buildPetShop()
 	end)
 
-	local landRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
-	landRow.LayoutOrder = #GameConfig.CropList + 5
-	label(landRow, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
+	local landRow = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), #GameConfig.CropList + 5)
+	label(landRow, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(180,235,190), 20, true)
 	label(landRow, "Buy land to expand the shared world for everyone.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(60,100,70), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,34,0,0), Color3.fromRGB(195,220,200), 15)
 	local landB = button(landRow, "Open Land", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
 	landB.MouseButton1Click:Connect(function()
 		openModal("🗺 Buy Land", "land")
@@ -504,11 +569,10 @@ end
 
 local function buildPetShop()
 	clearModal()
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(235,215,245), 0, 12)
-	intro.LayoutOrder = 0
-	label(intro, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(140,60,150), 20)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), 0)
+	label(intro, "🐉 Pet Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(235,195,245), 20, true)
 	label(intro, "Buy a flying pet. It soars above you across the whole world — everyone sees it!",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(110,70,120), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(215,200,225), 15)
 
 	local activePet = playerData.activePet
 	for index, petKey in ipairs(GameConfig.PetShop) do
@@ -516,12 +580,10 @@ local function buildPetShop()
 		if not petType then continue end
 		local owned = (playerData.pets and playerData.pets[petKey]) == true
 		local isActive = activePet == petKey
-		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
-			isActive and Color3.fromRGB(215,255,215) or Color3.fromRGB(245,230,250), 0, 10)
-		row.LayoutOrder = index + 1
-		label(row, petType.name, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(110,50,110), 17)
-		label(row, "A flying companion that follows you anywhere." .. (isActive and "  ✅ Flying now" or ""),
-			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(110,70,120), 14)
+		local row = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), index + 1)
+		cardLabel(row, petType.name, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(245,225,250), 17)
+		cardLabel(row, "A flying companion that follows you anywhere." .. (isActive and "  ✅ Flying now" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(210,195,225), 14)
 		if owned then
 			local summonB = button(row, if isActive then "Dismiss" else "Summon", UDim2.new(0.22,0,0,62), UDim2.new(0.7,0,0,1),
 				isActive and Color3.fromRGB(200,90,90) or Color3.fromRGB(120,180,120))
@@ -543,9 +605,8 @@ local function buildPetShop()
 		end
 	end
 
-	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-	backRow.LayoutOrder = #GameConfig.PetShop + 2
-	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backRow = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), #GameConfig.PetShop + 2)
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(235,220,200), 16)
 	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
 	backB.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
@@ -555,7 +616,7 @@ end
 
 local function buildLand()
 	clearModal()
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(215,235,215), 0, 12)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), 0)
 	intro.LayoutOrder = 0
 	label(intro, "🗺 Buy Land", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,120,60), 20)
 	label(intro, "Buy land to expand the shared world. Every purchase adds a new region for everyone.",
@@ -570,12 +631,10 @@ local function buildLand()
 				break
 			end
 		end
-		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0),
-			isOwned and Color3.fromRGB(215,255,215) or Color3.fromRGB(230,245,230), 0, 10)
-		row.LayoutOrder = index + 1
-		label(row, slot.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(40,100,50), 17)
-		label(row, slot.description .. (isOwned and "  ✅ Part of the world" or ""),
-			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(60,100,70), 14)
+		local row = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), index + 1)
+		cardLabel(row, slot.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(200,235,210), 17)
+		cardLabel(row, slot.description .. (isOwned and "  ✅ Part of the world" or ""),
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(185,215,195), 14)
 		if not isOwned then
 			local buyB = button(row, "Buy (" .. tostring(slot.price) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,180,100))
 			buyB.MouseButton1Click:Connect(function()
@@ -588,9 +647,8 @@ local function buildLand()
 		end
 	end
 
-	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-	backRow.LayoutOrder = #GameConfig.LandSlots + 2
-	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backRow = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), #GameConfig.LandSlots + 2)
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(235,220,200), 16)
 	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
 	backB.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
@@ -600,18 +658,16 @@ end
 
 local function buildConsumables()
 	clearModal()
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,210), 0, 12)
-	intro.LayoutOrder = 0
-	label(intro, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(150,90,20), 20)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), 0)
+	label(intro, "🎒 Consumables", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(255,225,180), 20, true)
 	label(intro, "Buy and use instantly. Cooldowns apply after each use.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(120,80,30), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(215,200,180), 15)
 
 	for index, item in ipairs(GameConfig.Consumables.items) do
-		local row = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(255,245,220), 0, 10)
-		row.LayoutOrder = index + 1
-		label(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(120,70,20), 17)
-		label(row, item.description .. " (cooldown: " .. tostring(item.cooldownSeconds or 0) .. "s)",
-			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(120,90,50), 14)
+		local row = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), index + 1)
+		cardLabel(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(255,230,195), 17)
+		cardLabel(row, item.description .. " (cooldown: " .. tostring(item.cooldownSeconds or 0) .. "s)",
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(215,200,180), 14)
 		local useB = button(row, "Buy & Use (" .. tostring(item.cost) .. "c)", UDim2.new(0.34,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(220,150,60))
 		useB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("UseConsumable")
@@ -622,9 +678,8 @@ local function buildConsumables()
 		end)
 	end
 
-	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-	backRow.LayoutOrder = #GameConfig.Consumables.items + 2
-	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backRow = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), #GameConfig.Consumables.items + 2)
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(235,220,200), 16)
 	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
 	backB.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
@@ -634,18 +689,16 @@ end
 
 local function buildWeatherShop()
 	clearModal()
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(220,240,255), 0, 12)
-	intro.LayoutOrder = 0
-	label(intro, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,80,150), 20)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), 0)
+	label(intro, "🌦 Weather Shop", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(180,215,255), 20, true)
 	label(intro, "Buy a ticket, then activate it here. You must be at the World Store to buy.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(60,80,120), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,32,0,0), Color3.fromRGB(200,215,235), 15)
 
 	for index, item in ipairs(GameConfig.GetWeatherShopList()) do
-		local row = frame(scrollFrame, UDim2.new(1,0,0,86), UDim2.new(0,0,0,0), Color3.fromRGB(235,245,255), 0, 10)
-		row.LayoutOrder = index + 1
-		label(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(40,60,120), 17)
-		label(row, item.description .. " (holds: " .. tostring(playerData.weatherTickets[item.key] or 0) .. ")",
-			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(60,80,120), 14)
+		local row = card(scrollFrame, UDim2.new(1,0,0,86), UDim2.new(0,0,0,0), index + 1)
+		cardLabel(row, item.label, UDim2.new(1,-16,0.5,0), UDim2.new(0,4,0,0), Color3.fromRGB(200,220,255), 17)
+		cardLabel(row, item.description .. " (holds: " .. tostring(playerData.weatherTickets[item.key] or 0) .. ")",
+			UDim2.new(1,-16,1,0), UDim2.new(0,26,0,0), Color3.fromRGB(190,205,235), 14)
 		local buyB = button(row, "Buy (" .. tostring(item.cost) .. "c)", UDim2.new(0.30,0,0,62), UDim2.new(0.7,0,0,1), Color3.fromRGB(80,160,200))
 		buyB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("BuyWeather")
@@ -664,9 +717,8 @@ local function buildWeatherShop()
 		end)
 	end
 
-	local backRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,240,200), 0, 10)
-	backRow.LayoutOrder = #GameConfig.GetWeatherShopList() + 2
-	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(120,60,20), 16)
+	local backRow = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), #GameConfig.GetWeatherShopList() + 2)
+	label(backRow, "◀ Back to World Store", UDim2.new(1,-16,1,0), UDim2.new(0,14,0,0), Color3.fromRGB(235,220,200), 16)
 	local backB = button(backRow, "Back", UDim2.new(0.18,0,0,62), UDim2.new(0.8,0,0,1), Color3.fromRGB(180,140,80))
 	backB.MouseButton1Click:Connect(function()
 		openModal("🌍 World Store", "worldstore")
@@ -679,17 +731,15 @@ end
 local function buildTrade()
 	clearModal()
 
-	local intro = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(220,245,245), 0, 12)
-	intro.LayoutOrder = 0
-	label(intro, "🤝 Trade", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(20,90,110), 20)
+	local intro = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), 0)
+	label(intro, "🤝 Trade", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(180,225,235), 20, true)
 	label(intro, "Walk to a Trade Post, then trade coins with a nearby player.",
-		UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(60,90,100), 15)
+		UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(195,215,225), 15)
 
 	if tradeState.hasRequest then
-		local reqRow = frame(scrollFrame, UDim2.new(1,0,0,72), UDim2.new(0,0,0,0), Color3.fromRGB(255,220,180), 0, 12)
-		reqRow.LayoutOrder = 1
+		local reqRow = card(scrollFrame, UDim2.new(1,0,0,72), UDim2.new(0,0,0,0), 1)
 		label(reqRow, "🤝 " .. tostring(tradeState.partnerName or "?") .. " wants to trade!",
-			UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(120,60,20), 17)
+			UDim2.new(1,-16,1,0), UDim2.new(0,8,0,0), Color3.fromRGB(255,225,190), 17, true)
 		local acceptB = button(reqRow, "Accept", UDim2.new(0.24,0,0,62), UDim2.new(0.08,0,0,1), Color3.fromRGB(80,180,80))
 		acceptB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("RespondTrade")
@@ -707,16 +757,14 @@ local function buildTrade()
 	end
 
 	if tradeState.partnerName then
-		local activeRow = frame(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), Color3.fromRGB(220,250,220), 0, 12)
-		activeRow.LayoutOrder = if tradeState.hasRequest then 2 else 1
-		label(activeRow, "Trading with: " .. tradeState.partnerName, UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,100,40), 17)
+		local activeRow = card(scrollFrame, UDim2.new(1,0,0,80), UDim2.new(0,0,0,0), if tradeState.hasRequest then 2 else 1)
+		label(activeRow, "Trading with: " .. tradeState.partnerName, UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(190,235,200), 17, true)
 		label(activeRow, "Your offer: " .. tostring(tradeState.myOffer) .. "c   |   Their offer: " .. tostring(tradeState.partnerOffer) .. "c",
-			UDim2.new(1,-16,1,0), UDim2.new(0,28,0,0), Color3.fromRGB(60,90,60), 15)
+			UDim2.new(1,-16,1,0), UDim2.new(0,28,0,0), Color3.fromRGB(180,210,190), 15)
 
-		local offerRow = frame(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), Color3.fromRGB(240,255,240), 0, 10)
-		offerRow.LayoutOrder = activeRow.LayoutOrder + 1
+		local offerRow = card(scrollFrame, UDim2.new(1,0,0,64), UDim2.new(0,0,0,0), activeRow.LayoutOrder + 1)
 		local amtLbl = label(offerRow, "Set offer (0–" .. tostring(playerData.coins) .. "c):",
-			UDim2.new(1,-16,0.6,0), UDim2.new(0,10,0,0), Color3.fromRGB(40,70,40), 15)
+			UDim2.new(1,-16,0.6,0), UDim2.new(0,10,0,0), Color3.fromRGB(200,220,205), 15)
 		local offerB = button(offerRow, "+100", UDim2.new(0.18,0,0,62), UDim2.new(0.08,0,0,1), Color3.fromRGB(80,180,80))
 		offerB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("SetTradeOffer")
@@ -740,8 +788,7 @@ local function buildTrade()
 		end)
 		amtLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-		local doneRow = frame(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), Color3.fromRGB(255,250,220), 0, 12)
-		doneRow.LayoutOrder = offerRow.LayoutOrder + 1
+		local doneRow = card(scrollFrame, UDim2.new(1,0,0,60), UDim2.new(0,0,0,0), offerRow.LayoutOrder + 1)
 		local completeB = button(doneRow, "✅ Complete Trade", UDim2.new(0.32,0,0,62), UDim2.new(0.06,0,0,1), Color3.fromRGB(80,180,80))
 		completeB.MouseButton1Click:Connect(function()
 			local remote = ClientRemotes.Get("CompleteTrade")
@@ -760,9 +807,8 @@ local function buildTrade()
 
 	-- Find a nearby player to trade with (when no active trade).
 	if not tradeState.partnerName then
-		local nearbyRow = frame(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), Color3.fromRGB(240,240,255), 0, 10)
-		nearbyRow.LayoutOrder = if tradeState.hasRequest then 5 else 2
-		label(nearbyRow, "👥 Players near you", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(40,50,90), 16)
+		local nearbyRow = card(scrollFrame, UDim2.new(1,0,0,70), UDim2.new(0,0,0,0), if tradeState.hasRequest then 5 else 2)
+		label(nearbyRow, "👥 Players near you", UDim2.new(1,-16,1,0), UDim2.new(0,6,0,0), Color3.fromRGB(215,220,245), 16, true)
 		local foundAny = false
 		local char = player.Character
 		local myPos = char and char:FindFirstChild("HumanoidRootPart")
@@ -788,7 +834,7 @@ local function buildTrade()
 		end
 		if not foundAny then
 			label(nearbyRow, "No players nearby — walk to a Trade Post and wait.",
-				UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(120,120,150), 15)
+				UDim2.new(1,-16,1,0), UDim2.new(0,30,0,0), Color3.fromRGB(190,190,210), 15)
 		end
 	end
 end

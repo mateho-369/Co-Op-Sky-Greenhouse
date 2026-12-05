@@ -94,13 +94,25 @@ local function buildCropModel(cropName: string, mutation: string, stage: number)
 		top.Parent = model
 	end
 
-	-- Fruit / blossom: use a more natural shape and material
+	-- Small soil mound under the stem for a planted look
+	local mound = Instance.new("Part")
+	mound.Name = "SoilMound"
+	mound.Shape = Enum.PartType.Cylinder
+	mound.Size = Vector3.new(1.4, 0.3, 1.4)
+	mound.Position = Vector3.new(0, 0.15, 0)
+	mound.Material = Enum.Material.SmoothPlastic
+	mound.Color = Color3.fromRGB(74, 50, 34)
+	mound.CanCollide = false
+	mound.Anchored = true
+	mound.Parent = model
+
+	-- Fruit / blossom: glossy material for a vibrant, premium look
 	local fruit = Instance.new("Part")
 	fruit.Name = "Fruit"
 	fruit.Shape = Enum.PartType.Cylinder
 	fruit.Size = Vector3.new(fruitSize, fruitSize * 0.9, fruitSize)
 	fruit.Position = Vector3.new(0, stemHeight + fruitSize * 0.55, 0)
-	fruit.Material = Enum.Material.SmoothPlastic
+	fruit.Material = Enum.Material.Neon
 	fruit.Color = if mutation == "Normal" then (if crop then crop.color else Color3.new(1, 1, 1)) else mutationColor(mutation)
 	fruit.CanCollide = false
 	fruit.Anchored = true

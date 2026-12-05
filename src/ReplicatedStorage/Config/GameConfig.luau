@@ -83,54 +83,65 @@ GameConfig.World = {
 }
 
 GameConfig.Visual = {
-	-- Core surface palette (pastel, cozy, all-ages)
-	grass = Color3.fromRGB(110, 231, 135),
-	grassDark = Color3.fromRGB(92, 198, 112),
-	soil = Color3.fromRGB(214, 168, 124),
-	soilDark = Color3.fromRGB(150, 110, 74),
-	wood = Color3.fromRGB(139, 90, 43),
-	woodDark = Color3.fromRGB(96, 60, 30),
-	cream = Color3.fromRGB(255, 248, 231),
-	cloud = Color3.fromRGB(248, 250, 252),
-	blush = Color3.fromRGB(252, 231, 243),
-	gold = Color3.fromRGB(255, 215, 110),
-	-- Glass / greenhouse
-	glass = Color3.fromRGB(180, 235, 250),
-	glassTint = Color3.fromRGB(150, 215, 245),
-	-- Stone / path
-	stone = Color3.fromRGB(196, 190, 178),
-	stoneDark = Color3.fromRGB(140, 134, 122),
-	-- Nature decor
-	leaf = Color3.fromRGB(74, 190, 106),
-	leafDark = Color3.fromRGB(48, 130, 70),
-	bark = Color3.fromRGB(102, 68, 42),
-	flowerPink = Color3.fromRGB(255, 140, 180),
-	flowerYellow = Color3.fromRGB(255, 225, 110),
+	-- ── Core surface palette (premium, cohesive, warm-cool balanced) ────────
+	grass = Color3.fromRGB(96, 200, 110),       -- rich living green
+	grassDark = Color3.fromRGB(70, 168, 88),     -- deeper grass variation
+	soil = Color3.fromRGB(198, 150, 104),        -- warm rich earth
+	soilDark = Color3.fromRGB(138, 96, 60),
+	wood = Color3.fromRGB(148, 96, 50),          -- warm aged wood
+	woodDark = Color3.fromRGB(96, 58, 32),
+	cream = Color3.fromRGB(255, 250, 238),       -- warm off-white
+	cloud = Color3.fromRGB(250, 252, 255),       -- soft cloud white
+	blush = Color3.fromRGB(250, 224, 240),       -- gentle pink
+	gold = Color3.fromRGB(255, 206, 84),         -- rich warm gold
+	-- ── Glass / greenhouse ────────────────────────────────────────────────
+	glass = Color3.fromRGB(168, 228, 252),       -- icy translucent glass
+	glassTint = Color3.fromRGB(140, 208, 244),
+	-- ── Stone / path ───────────────────────────────────────────────────────
+	stone = Color3.fromRGB(206, 200, 188),       -- warm soft stone
+	stoneDark = Color3.fromRGB(148, 142, 128),
+	-- ── Nature decor ───────────────────────────────────────────────────────
+	leaf = Color3.fromRGB(64, 178, 96),          -- vibrant leaf
+	leafDark = Color3.fromRGB(42, 120, 62),
+	bark = Color3.fromRGB(108, 72, 46),
+	flowerPink = Color3.fromRGB(255, 130, 170),
+	flowerYellow = Color3.fromRGB(255, 220, 96),
 	flowerWhite = Color3.fromRGB(255, 255, 255),
-	-- Metal / mechanical
-	metal = Color3.fromRGB(120, 124, 132),
-	metalDark = Color3.fromRGB(70, 72, 78),
-	-- Rainbow bridge stripes (7 colors)
+	flowerBlue = Color3.fromRGB(120, 190, 255),
+	-- ── Metal / mechanical ─────────────────────────────────────────────────
+	metal = Color3.fromRGB(128, 132, 140),
+	metalDark = Color3.fromRGB(74, 78, 86),
+	copper = Color3.fromRGB(204, 130, 74),
+	-- ── Water / sky accents ────────────────────────────────────────────────
+	water = Color3.fromRGB(90, 170, 230),
+	-- Rainbow bridge stripes (7 colors, vivid)
 	bridge = {
-		Color3.fromRGB(255, 111, 145),
-		Color3.fromRGB(255, 170, 105),
-		Color3.fromRGB(255, 229, 120),
-		Color3.fromRGB(110, 231, 135),
-		Color3.fromRGB(105, 210, 255),
-		Color3.fromRGB(135, 155, 255),
-		Color3.fromRGB(200, 145, 255),
+		Color3.fromRGB(255, 104, 138),
+		Color3.fromRGB(255, 168, 96),
+		Color3.fromRGB(255, 228, 110),
+		Color3.fromRGB(104, 228, 130),
+		Color3.fromRGB(104, 208, 255),
+		Color3.fromRGB(132, 150, 255),
+		Color3.fromRGB(200, 140, 255),
 	},
-	-- Lighting (cozy midday)
+	-- ── Lighting (atmospheric golden midday) ───────────────────────────────
 	lighting = {
-		brightness = 2.6,
-		ambient = Color3.fromRGB(165, 175, 200),
-		outdoorAmbient = Color3.fromRGB(145, 160, 195),
-		colorShiftTop = Color3.fromRGB(255, 235, 195),
+		brightness = 2.9,
+		ambient = Color3.fromRGB(170, 182, 210),
+		outdoorAmbient = Color3.fromRGB(150, 166, 198),
+		colorShiftTop = Color3.fromRGB(255, 236, 200),
+		colorShiftBottom = Color3.fromRGB(255, 248, 235),
+		sunBrightness = 1.6,
+		sunColor = Color3.fromRGB(255, 238, 208),
+		fillBrightness = 0.7,
+		bloomIntensity = 0.35,
+		atmosphereDensity = 0.16,
+		atmosphereColor = Color3.fromRGB(200, 224, 255),
 	},
-	-- Sky gradient colors (used for the skybox feel)
+	-- ── Sky gradient (deep, atmospheric) ───────────────────────────────────
 	sky = {
-		top = Color3.fromRGB(120, 190, 255),
-		bottom = Color3.fromRGB(200, 230, 255),
+		top = Color3.fromRGB(96, 168, 255),
+		bottom = Color3.fromRGB(210, 234, 255),
 	},
 }
 

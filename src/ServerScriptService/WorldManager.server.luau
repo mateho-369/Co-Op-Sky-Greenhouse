@@ -119,17 +119,39 @@ local function buildLobby()
 			Enum.Material.SmoothPlastic, true)
 	end
 
+	-- Stone underlay beneath the lobby platform for depth
+	local underlay = Instance.new("Part")
+	underlay.Name = "LobbyUnderlay"
+	underlay.Size = Vector3.new(cfg.lobbySize.X + 2, 2, cfg.lobbySize.Z + 2)
+	underlay.Position = Vector3.new(cfg.lobbyCenter.X, topY - 3, cfg.lobbyCenter.Z)
+	underlay.Material = Enum.Material.SmoothPlastic
+	underlay.Color = GameConfig.Visual.stoneDark
+	underlay.Anchored = true
+	underlay.CanCollide = false
+	underlay.Transparency = 0.2
+	underlay.Parent = lobby
+
 	-- Decorative trees and bushes in the lobby for a lived-in room feel
 	for _, treePos in ipairs({
 		Vector3.new(-32, 0, -110), Vector3.new(32, 0, -110),
 		Vector3.new(-32, 0, -120), Vector3.new(32, 0, -120),
+		Vector3.new(-20, 0, -128), Vector3.new(20, 0, -128),
 	}) do
-		decorPart(lobby, "LobbyTreeTrunk", Vector3.new(1.4, 6, 1.4),
-			CFrame.new(cfg.lobbyCenter.X + treePos.X, topY + 3, cfg.lobbyCenter.Z + treePos.Z),
-			GameConfig.Visual.bark, Enum.Material.SmoothPlastic, true)
-		for _, off in ipairs({ Vector3.new(0, 4, 0), Vector3.new(2, 3.5, 0), Vector3.new(-2, 3.5, 0) }) do
-			decorPart(lobby, "LobbyCanopy", Vector3.new(3, 3, 3),
-				CFrame.new(cfg.lobbyCenter.X + treePos.X + off.X, topY + 5 + off.Y, cfg.lobbyCenter.Z + treePos.Z),
+		local tx = cfg.lobbyCenter.X + treePos.X
+		local tz = cfg.lobbyCenter.Z + treePos.Z
+		decorPart(lobby, "LobbyTreeTrunk", Vector3.new(1.5, 7, 1.5),
+			CFrame.new(tx, topY + 3.5, tz),
+			GameConfig.Visual.bark, Enum.Material.Wood, true, Enum.PartType.Cylinder)
+		-- two-layer canopy
+		for _, off in ipairs({ Vector3.new(0, 4.5, 0), Vector3.new(2.2, 4, 0.5), Vector3.new(-2.2, 4, 0.5), Vector3.new(0.5, 4, 2.2), Vector3.new(-0.5, 4, -2.2) }) do
+			decorPart(lobby, "LobbyCanopy", Vector3.new(3.2, 3.2, 3.2),
+				CFrame.new(tx + off.X, topY + 5.5 + off.Y, tz + off.Z),
+				if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
+				Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		end
+		for _, off in ipairs({ Vector3.new(0, 7, 0), Vector3.new(1.6, 6.5, 0), Vector3.new(-1.6, 6.5, 0) }) do
+			decorPart(lobby, "LobbyCanopyTop", Vector3.new(2.4, 2.4, 2.4),
+				CFrame.new(tx + off.X, topY + 7.5 + off.Y, tz + off.Z),
 				GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
 		end
 	end
@@ -139,27 +161,30 @@ local function buildLobby()
 		Vector3.new(-30, 0, -96), Vector3.new(30, 0, -96),
 		Vector3.new(-34, 0, -110), Vector3.new(34, 0, -110),
 		Vector3.new(-30, 0, -124), Vector3.new(30, 0, -124),
+		Vector3.new(-20, 0, -92), Vector3.new(20, 0, -92),
 	}) do
-		decorPart(lobby, "LobbyBush" .. tostring(index), Vector3.new(2.4, 1.6, 2.4),
-			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 0.8, cfg.lobbyCenter.Z + pos.Z),
-			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		for _, off in ipairs({ Vector3.new(0, 0, 0), Vector3.new(1.4, 0, 0.3) }) do
+			decorPart(lobby, "LobbyBush" .. tostring(index), Vector3.new(2.2, 1.7, 2.2),
+				CFrame.new(cfg.lobbyCenter.X + pos.X + off.X, topY + 0.85 + off.Y, cfg.lobbyCenter.Z + pos.Z + off.Z),
+				GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		end
 	end
 
 	-- Flower beds along the lobby center for color (a lot of little things)
 	local flowerColors = {
-		Color3.fromRGB(255, 100, 130), Color3.fromRGB(255, 200, 80),
-		Color3.fromRGB(200, 120, 255), Color3.fromRGB(255, 140, 60),
-		Color3.fromRGB(120, 200, 255), Color3.fromRGB(255, 180, 200),
+		GameConfig.Visual.flowerPink, GameConfig.Visual.flowerYellow,
+		GameConfig.Visual.flowerBlue, GameConfig.Visual.flowerWhite,
+		GameConfig.Visual.blush, GameConfig.Visual.gold,
 	}
-	for index = 1, 18 do
+	for index = 1, 24 do
 		local fx = math.random(-30, 30)
 		local fz = math.random(-120, -96)
-		decorPart(lobby, "LobbyFlower" .. tostring(index), Vector3.new(0.5, 0.5, 0.5),
-			CFrame.new(cfg.lobbyCenter.X + fx, topY + 0.3, cfg.lobbyCenter.Z + fz),
+		decorPart(lobby, "LobbyFlower" .. tostring(index), Vector3.new(0.6, 0.6, 0.6),
+			CFrame.new(cfg.lobbyCenter.X + fx, topY + 0.4, cfg.lobbyCenter.Z + fz),
 			flowerColors[math.random(1, #flowerColors)], Enum.Material.Neon, false, Enum.PartType.Ball)
 	end
 
-	-- Lanterns along the lobby for warm ambient light (a lot of lights)
+	-- Lanterns along the lobby for warm ambient light (with real PointLights)
 	for index, pos in ipairs({
 		Vector3.new(-18, 0, -100), Vector3.new(18, 0, -100),
 		Vector3.new(-18, 0, -110), Vector3.new(18, 0, -110),
@@ -168,21 +193,32 @@ local function buildLobby()
 	}) do
 		decorPart(lobby, "LobbyPost" .. tostring(index), Vector3.new(0.3, 3, 0.3),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 1.5, cfg.lobbyCenter.Z + pos.Z),
-			GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true)
-		decorPart(lobby, "LobbyLantern" .. tostring(index), Vector3.new(1, 1, 1),
+			GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true, Enum.PartType.Cylinder)
+		local lantern = decorPart(lobby, "LobbyLantern" .. tostring(index), Vector3.new(1.1, 1.1, 1.1),
 			CFrame.new(cfg.lobbyCenter.X + pos.X, topY + 3.2, cfg.lobbyCenter.Z + pos.Z),
 			GameConfig.Visual.gold, Enum.Material.Neon, false, Enum.PartType.Ball)
+		-- warm glow light so the lanterns actually illuminate the lobby
+		local lanternLight = Instance.new("PointLight")
+		lanternLight.Brightness = 3
+		lanternLight.Range = 12
+		lanternLight.Color = Color3.fromRGB(255, 190, 110)
+		lanternLight.Shadows = true
+		lanternLight.Parent = lantern
 	end
 
-	-- Cloud supports under the lobby
+	-- Cloud supports under the lobby (layered multi-puff)
 	for index, pos in ipairs({
 		Vector3.new(-30, 0, -110), Vector3.new(30, 0, -110),
 		Vector3.new(-30, 0, -120), Vector3.new(30, 0, -120), Vector3.new(0, 0, -130),
 	}) do
-		decorPart(lobby, "LobbyCloud" .. tostring(index), Vector3.new(20, 10, 16),
-			CFrame.new(cfg.lobbyCenter.X + pos.X, topY - 8, cfg.lobbyCenter.Z + pos.Z),
-			if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud,
-			Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		local baseColor = if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud
+		local px = cfg.lobbyCenter.X + pos.X
+		local pz = cfg.lobbyCenter.Z + pos.Z
+		for _, off in ipairs({ Vector3.new(0, 0, 0), Vector3.new(10, 1, 2), Vector3.new(-10, 1, -2) }) do
+			decorPart(lobby, "LobbyCloud" .. tostring(index), Vector3.new(18, 9, 14),
+				CFrame.new(px + off.X, topY - 8 + off.Y, pz + off.Z),
+				baseColor, Enum.Material.SmoothPlastic, false, Enum.PartType.Ball)
+		end
 	end
 	lobbyPart = platform
 	lobby.Parent = Workspace
@@ -254,10 +290,20 @@ local function buildWorldStore()
 	-- Awning poles + roof
 	for _, x in ipairs({ -6.5, 6.5 }) do
 		decorPart(store, "Post", Vector3.new(0.7, 5, 0.7), storeCenter + Vector3.new(x, 3.5, 0),
-			woodDark, Enum.Material.SmoothPlastic, true)
+			woodDark, Enum.Material.SmoothPlastic, true, Enum.PartType.Cylinder)
 	end
-	decorPart(store, "Awning", Vector3.new(16, 0.6, 10), storeCenter + Vector3.new(0, 6, 0),
-		GameConfig.Visual.gold, Enum.Material.SmoothPlastic, false)
+	local awning = decorPart(store, "Awning", Vector3.new(16, 0.6, 10), storeCenter + Vector3.new(0, 6, 0),
+		GameConfig.Visual.gold, Enum.Material.Neon, false)
+	-- A roof peak above the awning for a proper building silhouette
+	decorPart(store, "Roof", Vector3.new(16, 0.6, 4), storeCenter + Vector3.new(0, 7.5, -1),
+		GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, false)
+	-- Warm sign light
+	local signLight = Instance.new("PointLight")
+	signLight.Brightness = 4
+	signLight.Range = 10
+	signLight.Color = Color3.fromRGB(255, 200, 120)
+	signLight.Shadows = true
+	signLight.Parent = awning
 	-- Sign board
 	local sign = decorPart(store, "Sign", Vector3.new(14, 2.5, 0.5), storeCenter + Vector3.new(0, 8, 2.6),
 		wood, Enum.Material.SmoothPlastic, false)
@@ -325,10 +371,19 @@ local function buildTradePosts()
 			decorPart(post, "PillarTop", Vector3.new(2.4, 0.3, 2.4), pos + Vector3.new(side * 2.5, 3.65, 0),
 				GameConfig.Visual.woodDark, Enum.Material.SmoothPlastic, true)
 		end
-		-- Roof
-		decorPart(post, "Roof", Vector3.new(10, 0.5, 4), pos + Vector3.new(0, 4.2, 0),
+		-- Canopy roof over the trade pillars
+		local roof = decorPart(post, "Roof", Vector3.new(10, 0.5, 4), pos + Vector3.new(0, 4.2, 0),
 			if index == 1 then GameConfig.Visual.blush else GameConfig.Visual.bridge[5],
 			Enum.Material.SmoothPlastic, false)
+		-- Warm lantern light hanging from the canopy
+		local lantern = decorPart(post, "Lantern", Vector3.new(1, 1, 1), pos + Vector3.new(0, 3.4, 0),
+			GameConfig.Visual.gold, Enum.Material.Neon, false, Enum.PartType.Ball)
+		local light = Instance.new("PointLight")
+		light.Brightness = 3.5
+		light.Range = 10
+		light.Color = Color3.fromRGB(255, 190, 110)
+		light.Shadows = true
+		light.Parent = lantern
 		-- Sign
 		local sign = decorPart(post, "Sign", Vector3.new(6, 1.6, 0.4), pos + Vector3.new(0, 5, 2.2),
 			GameConfig.Visual.cream, Enum.Material.SmoothPlastic, false)

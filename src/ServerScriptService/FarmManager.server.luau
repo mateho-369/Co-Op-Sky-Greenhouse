@@ -107,52 +107,67 @@ end
 
 local function buildTree(parent: Instance, x: number, z: number, topY: number, scale: number)
 	local top = topY
-	-- trunk
-	buildDecorPart("Trunk", Vector3.new(1.6 * scale, 7 * scale, 1.6 * scale),
-		CFrame.new(x, top - 3.5 * scale, z), GameConfig.Visual.bark,
-		Enum.Material.SmoothPlastic, parent, nil, true)
-	-- foliage clusters (a fluffy tree canopy)
+	local s = scale
+	-- Trunk: a taller, slightly tapered cylinder for a natural look.
+	buildDecorPart("Trunk", Vector3.new(1.5 * s, 8 * s, 1.5 * s),
+		CFrame.new(x, top - 4 * s, z), GameConfig.Visual.bark,
+		Enum.Material.Wood, parent, Enum.PartType.Cylinder, true)
+	-- Lower canopy layer (dense, wide)
 	for _, offset in ipairs({
-		Vector3.new(0, 5 * scale, 0),
-		Vector3.new(2.2 * scale, 4.5 * scale, 0.5 * scale),
-		Vector3.new(-2.2 * scale, 4.5 * scale, 0.5 * scale),
-		Vector3.new(0.5 * scale, 4 * scale, 2 * scale),
-		Vector3.new(-0.5 * scale, 4 * scale, -2 * scale),
-		Vector3.new(0, 6.5 * scale, 0),
+		Vector3.new(0, 4.5 * s, 0),
+		Vector3.new(2.4 * s, 4.0 * s, 0.6 * s),
+		Vector3.new(-2.4 * s, 4.0 * s, 0.6 * s),
+		Vector3.new(0.6 * s, 4.0 * s, 2.3 * s),
+		Vector3.new(-0.6 * s, 4.0 * s, -2.3 * s),
 	}) do
-		local r = 3.4 * scale
+		local r = 3.6 * s
 		buildDecorPart("Canopy", Vector3.new(r, r, r),
 			CFrame.new(x + offset.X, top + offset.Y, z + offset.Z),
 			if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
 			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
 	end
-end
-
-local function buildFlowerPatch(parent: Instance, x: number, z: number, topY: number)
-	local flowerColors = { GameConfig.Visual.flowerPink, GameConfig.Visual.flowerYellow, GameConfig.Visual.flowerWhite, GameConfig.Visual.blush }
+	-- Upper canopy layer (taller, lighter) for depth
 	for _, offset in ipairs({
-		Vector3.new(0, 0, 0), Vector3.new(1.5, 0, 0.5), Vector3.new(-1.5, 0, 0.7),
-		Vector3.new(0.8, 0, -1.5), Vector3.new(-0.8, 0, -1.2),
+		Vector3.new(0, 7 * s, 0),
+		Vector3.new(1.8 * s, 6.5 * s, 0),
+		Vector3.new(-1.8 * s, 6.5 * s, 0),
+		Vector3.new(0, 6.5 * s, 1.8 * s),
 	}) do
-		-- stem
-		buildDecorPart("Stem", Vector3.new(0.2, 0.9, 0.2),
-			CFrame.new(x + offset.X, topY + 0.45, z + offset.Z),
-			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, parent, nil, false)
-		-- bloom
-		buildDecorPart("Bloom", Vector3.new(0.7, 0.7, 0.7),
-			CFrame.new(x + offset.X, topY + 1.1, z + offset.Z),
-			flowerColors[math.random(1, #flowerColors)],
+		local r = 2.8 * s
+		buildDecorPart("CanopyTop", Vector3.new(r, r, r),
+			CFrame.new(x + offset.X, top + offset.Y, z + offset.Z),
+			GameConfig.Visual.leaf,
 			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
 	end
 end
 
-local function buildBush(parent: Instance, x: number, z: number, topY: number, scale: number)
+local function buildFlowerPatch(parent: Instance, x: number, z: number, topY: number)
+	local flowerColors = { GameConfig.Visual.flowerPink, GameConfig.Visual.flowerYellow, GameConfig.Visual.flowerWhite, GameConfig.Visual.flowerBlue, GameConfig.Visual.blush }
 	for _, offset in ipairs({
-		Vector3.new(0, 0, 0), Vector3.new(1.6 * scale, 0, 0.4 * scale),
-		Vector3.new(-1.6 * scale, 0, 0.4 * scale), Vector3.new(0, 0, 1.6 * scale),
+		Vector3.new(0, 0, 0), Vector3.new(1.5, 0, 0.5), Vector3.new(-1.5, 0, 0.7),
+		Vector3.new(0.8, 0, -1.5), Vector3.new(-0.8, 0, -1.2), Vector3.new(1.2, 0, 1.2),
 	}) do
-		buildDecorPart("Bush", Vector3.new(2.2 * scale, 2.2 * scale, 2.2 * scale),
-			CFrame.new(x + offset.X, topY + 1.1 * scale, z + offset.Z),
+		-- stem
+		buildDecorPart("Stem", Vector3.new(0.2, 1.0, 0.2),
+			CFrame.new(x + offset.X, topY + 0.5, z + offset.Z),
+			GameConfig.Visual.leaf, Enum.Material.SmoothPlastic, parent, Enum.PartType.Cylinder, false)
+		-- bloom
+		buildDecorPart("Bloom", Vector3.new(0.8, 0.8, 0.8),
+			CFrame.new(x + offset.X, topY + 1.2, z + offset.Z),
+			flowerColors[math.random(1, #flowerColors)],
+			Enum.Material.Neon, parent, Enum.PartType.Ball, false)
+	end
+end
+
+local function buildBush(parent: Instance, x: number, z: number, topY: number, scale: number)
+	local s = scale
+	for _, offset in ipairs({
+		Vector3.new(0, 0, 0), Vector3.new(1.6 * s, 0, 0.4 * s),
+		Vector3.new(-1.6 * s, 0, 0.4 * s), Vector3.new(0, 0, 1.6 * s),
+		Vector3.new(0.6 * s, 0.4 * s, -1.2 * s), Vector3.new(-0.8 * s, 0.5 * s, 1.0 * s),
+	}) do
+		buildDecorPart("Bush", Vector3.new(2.3 * s, 2.3 * s, 2.3 * s),
+			CFrame.new(x + offset.X, topY + 1.15 * s, z + offset.Z),
 			if math.random() < 0.5 then GameConfig.Visual.leaf else GameConfig.Visual.leafDark,
 			Enum.Material.SmoothPlastic, parent, Enum.PartType.Ball, false)
 	end
@@ -280,21 +295,44 @@ local function ensureIsland()
 	wsText.TextScaled = true
 	wsText.Parent = wsGui
 
-	-- Decorative trees around the island edge
+	-- A dirt underside layer beneath the grass for depth (revealed at edges).
+	local dirt = Instance.new("Part")
+	dirt.Name = "IslandDirt"
+	dirt.Size = Vector3.new(GameConfig.World.islandSize + 2, 3, GameConfig.World.islandSize + 2)
+	dirt.Position = Vector3.new(0, topY - 7.5, 0)
+	dirt.Material = Enum.Material.SmoothPlastic
+	dirt.Color = GameConfig.Visual.soilDark
+	dirt.Anchored = true
+	dirt.CanCollide = false
+	dirt.Transparency = 0.15
+	dirt.Parent = decor
+
+	-- Decorative trees around the island edge (more, for a lush world)
 	buildTree(decor, -55, -42, topY, 1.1)
 	buildTree(decor, 55, -44, topY, 1.0)
 	buildTree(decor, -50, 44, topY, 1.2)
 	buildTree(decor, 52, 46, topY, 1.1)
 	buildTree(decor, 0, -50, topY, 0.9)
+	buildTree(decor, -58, 8, topY, 1.0)
+	buildTree(decor, 58, 10, topY, 1.1)
+	buildTree(decor, -18, -52, topY, 0.9)
+	buildTree(decor, 20, -52, topY, 1.0)
+	buildTree(decor, 0, 52, topY, 1.1)
 
-	-- Bushes and flower patches for a lived-in garden feel
+	-- Bushes and flower patches for a lived-in garden feel (more variety)
 	buildBush(decor, -30, -10, topY, 1.0)
 	buildBush(decor, 32, 8, topY, 1.1)
+	buildBush(decor, -40, 30, topY, 1.0)
+	buildBush(decor, 40, -30, topY, 1.1)
+	buildBush(decor, 10, 40, topY, 0.9)
 	buildFlowerPatch(decor, -28, 20, topY)
 	buildFlowerPatch(decor, 30, -18, topY)
 	buildFlowerPatch(decor, -10, 35, topY)
+	buildFlowerPatch(decor, 22, 28, topY)
+	buildFlowerPatch(decor, -35, -28, topY)
+	buildFlowerPatch(decor, 12, 14, topY)
 
-	-- Cloud supports under the island (more, varied)
+	-- Cloud supports under the island (layered multi-puff clouds for depth)
 	local cloudPositions = {
 		Vector3.new(-50, topY - 12, -44),
 		Vector3.new(52, topY - 14, -46),
@@ -305,17 +343,26 @@ local function ensureIsland()
 		Vector3.new(0, topY - 18, -48),
 	}
 	for index, position in ipairs(cloudPositions) do
-		local cloud = Instance.new("Part")
-		cloud.Name = "IslandCloud" .. tostring(index)
-		cloud.Shape = Enum.PartType.Ball
-		cloud.Size = Vector3.new(26, 12, 20)
-		cloud.Position = position
-		cloud.Material = Enum.Material.SmoothPlastic
-		cloud.Color = if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud
-		cloud.Transparency = 0.1
-		cloud.Anchored = true
-		cloud.CanCollide = false
-		cloud.Parent = decor
+		-- Each cloud is a cluster of 3 puffs for a soft, voluminous look.
+		local baseColor = if index % 2 == 0 then GameConfig.Visual.blush else GameConfig.Visual.cloud
+		local puffs = {
+			{ off = Vector3.new(0, 0, 0), size = Vector3.new(26, 12, 20) },
+			{ off = Vector3.new(13, 1, 3), size = Vector3.new(20, 10, 16) },
+			{ off = Vector3.new(-13, 1, -2), size = Vector3.new(20, 10, 16) },
+		}
+		for pi, puff in ipairs(puffs) do
+			local cloud = Instance.new("Part")
+			cloud.Name = "IslandCloud" .. tostring(index) .. "_" .. tostring(pi)
+			cloud.Shape = Enum.PartType.Ball
+			cloud.Size = puff.size
+			cloud.Position = position + puff.off
+			cloud.Material = Enum.Material.SmoothPlastic
+			cloud.Color = baseColor
+			cloud.Transparency = 0.08
+			cloud.Anchored = true
+			cloud.CanCollide = false
+			cloud.Parent = decor
+		end
 	end
 
 	local lighting = GameConfig.Visual.lighting
@@ -323,7 +370,22 @@ local function ensureIsland()
 	Lighting.Ambient = lighting.ambient
 	Lighting.OutdoorAmbient = lighting.outdoorAmbient
 	Lighting.ColorShift_Top = lighting.colorShiftTop
+	Lighting.ColorShift_Bottom = lighting.colorShiftBottom
 	Lighting.ClockTime = 10.5
+
+	-- Color correction for a warm, premium, cinematic grade.
+	local colorCorrection = Lighting:FindFirstChild("CozyColorCorrection")
+	if not colorCorrection or not colorCorrection:IsA("ColorCorrection") then
+		if colorCorrection then colorCorrection:Destroy() end
+		colorCorrection = Instance.new("ColorCorrection")
+		colorCorrection.Name = "CozyColorCorrection"
+		colorCorrection.Parent = Lighting
+	end
+	local cc = colorCorrection :: ColorCorrection
+	cc.Contrast = 1.12
+	cc.Brightness = 1.05
+	cc.Saturation = 1.15
+	cc.Tint = Color3.fromRGB(255, 248, 238)
 
 	local bloom = Lighting:FindFirstChild("CozyBloom")
 	if not bloom or not bloom:IsA("BloomEffect") then
@@ -332,8 +394,9 @@ local function ensureIsland()
 		bloom.Name = "CozyBloom"
 		bloom.Parent = Lighting
 	end
-	(bloom :: BloomEffect).Intensity = 0.3
-	(bloom :: BloomEffect).Threshold = 1.1
+	local cozyBloom = bloom :: BloomEffect
+	cozyBloom.Intensity = lighting.bloomIntensity
+	cozyBloom.Threshold = 1.0
 
 	local atmosphere = Lighting:FindFirstChild("CozyAtmosphere")
 	if not atmosphere or not atmosphere:IsA("Atmosphere") then
@@ -343,11 +406,11 @@ local function ensureIsland()
 		atmosphere.Parent = Lighting
 	end
 	local cozyAtmosphere = atmosphere :: Atmosphere
-	cozyAtmosphere.Density = 0.18
-	cozyAtmosphere.Color = Color3.fromRGB(205, 225, 255)
+	cozyAtmosphere.Density = lighting.atmosphereDensity
+	cozyAtmosphere.Color = lighting.atmosphereColor
 	cozyAtmosphere.Decay = Color3.fromRGB(255, 232, 210)
 
-	-- Warm directional "sun" light for realistic shadows and warmth
+	-- Warm directional "sun" light for realistic shadows and warmth.
 	local sun = Lighting:FindFirstChild("CozySun")
 	if not sun or not sun:IsA("DirectionalLight") then
 		if sun then sun:Destroy() end
@@ -356,12 +419,26 @@ local function ensureIsland()
 		sun.Parent = Lighting
 	end
 	local cozySun = sun :: DirectionalLight
-	cozySun.Brightness = 1.4
-	cozySun.Color = Color3.fromRGB(255, 240, 215)
+	cozySun.Brightness = lighting.sunBrightness
+	cozySun.Color = lighting.sunColor
 	cozySun.Shadows = true
+	cozySun.ShadowSoftness = 0.4
 	cozySun.LightDirection = Vector3.new(-0.4, -1, -0.6)
 
-	-- Soft fill light to lift shadows
+	-- Soft sky-blue hemisphere fill to lift shadows naturally.
+	local hemi = Lighting:FindFirstChild("CozyHemisphere")
+	if not hemi or not hemi:IsA("HemisphereLight") then
+		if hemi then hemi:Destroy() end
+		hemi = Instance.new("HemisphereLight")
+		hemi.Name = "CozyHemisphere"
+		hemi.Parent = Lighting
+	end
+	local cozyHemi = hemi :: HemisphereLight
+	cozyHemi.Brightness = 0.7
+	cozyHemi.Color = Color3.fromRGB(220, 235, 255)
+	cozyHemi.GroundColor = Color3.fromRGB(90, 70, 50)
+
+	-- Soft fill light to lift shadows further.
 	local fill = Lighting:FindFirstChild("CozyFill")
 	if not fill or not fill:IsA("PointLight") then
 		if fill then fill:Destroy() end
@@ -370,8 +447,8 @@ local function ensureIsland()
 		fill.Parent = Lighting
 	end
 	local cozyFill = fill :: PointLight
-	cozyFill.Brightness = 0.6
-	cozyFill.Range = 120
+	cozyFill.Brightness = lighting.fillBrightness
+	cozyFill.Range = 140
 	cozyFill.Color = Color3.fromRGB(200, 220, 255)
 
 	-- Move or create the SpawnLocation on top of the island
@@ -597,6 +674,29 @@ local function ensureGreenhouseRoof()
 		post.Anchored = true
 		post.CanCollide = true
 		post.Parent = roof
+	end
+
+	-- Glass side walls (translucent, between corner posts) for a real greenhouse
+	local wallY = roofY - 3.5
+	for _, wall in ipairs({
+		{ axis = "X", sign = -1 }, { axis = "X", sign = 1 },
+		{ axis = "Z", sign = -1 }, { axis = "Z", sign = 1 },
+	}) do
+		local wallPart = Instance.new("Part")
+		wallPart.Name = "GlassWall" .. tostring(#wall)
+		if wall.axis == "X" then
+			wallPart.Size = Vector3.new(0.4, 7, gridSpanZ + 2)
+			wallPart.Position = gridCenter + Vector3.new(wall.sign * (gridSpanX / 2 + 0.2), wallY, 0)
+		else
+			wallPart.Size = Vector3.new(gridSpanX + 2, 7, 0.4)
+			wallPart.Position = gridCenter + Vector3.new(0, wallY, wall.sign * (gridSpanZ / 2 + 0.2))
+		end
+		wallPart.Material = Enum.Material.Glass
+		wallPart.Color = GameConfig.Visual.glass
+		wallPart.Transparency = 0.45
+		wallPart.Anchored = true
+		wallPart.CanCollide = false
+		wallPart.Parent = roof
 	end
 
 	-- Garden picket fence around the plot grid (low, decorative, real garden feel)
